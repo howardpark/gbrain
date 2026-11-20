@@ -135,7 +135,7 @@ export interface ExactSnippetKey { pageId: number; chunkIndex: number; snippet: 
 /** The stored chunk a snippet was cut from; `i` is the 1-based position of its key. */
 export interface ExactSnippetChunkRow { i: number; chunk_text: string }
 /** One visible, safe-fenced chunk of a page the exact scan reads again. */
-export interface ExactRescanChunkRow { page_id: number; chunk_index: number; chunk_source: string; chunk_text: string }
+export interface ExactRescanChunkRow { page_id: number; chunk_index: number; chunk_source: string; chunk_text: string; chunk_id?: number }
 
 /**
  * search_exact's held-snippet check: per key, the text of its chunk when the chunk is visible (served projection, not
@@ -161,12 +161,12 @@ export async function readExactSnippetChunks(raw: EngineRawRead, keys: readonly 
 export async function listExactRescanChunks(raw: EngineRawRead, pageIds: readonly number[], opts: { excludePrivate: boolean }): Promise<ExactRescanChunkRow[]> {
   if (!pageIds.length) return [];
   const privacy = trustedSql(opts.excludePrivate ? ` AND ${privatePagesFilterForCaller('p')}` : '');
-  const { text, params } = renderFragment(sqlFragment`SELECT cc.page_id, cc.chunk_index, cc.chunk_source, cc.chunk_text
+  const { text, params } = renderFragment(sqlFragment`SELECT cc.page_id, cc.chunk_index, cc.chunk_source, cc.id AS chunk_id, cc.chunk_text
       FROM content_chunks cc JOIN pages p ON p.id = cc.page_id
       WHERE cc.page_id = ANY(${[...pageIds]}::int[]) AND ${trustedSql(chunkVisibleFilter('p', 'cc'))} AND ${trustedSql(safeChunksFilter('p'))} AND ${trustedSql(rederiveHiddenSql('pages', 'p'))}${privacy}
       ORDER BY cc.page_id, cc.chunk_index`);
-  const rows = await raw<{ page_id: number | string; chunk_index: number | string; chunk_source: string; chunk_text: string }>(text, params);
-  return rows.map(r => ({ page_id: Number(r.page_id), chunk_index: Number(r.chunk_index), chunk_source: r.chunk_source, chunk_text: r.chunk_text }));
+  const rows = await raw<{ page_id: number | string; chunk_index: number | string; chunk_source: string; chunk_id: number | string; chunk_text: string }>(text, params);
+  return rows.map(r => ({ page_id: Number(r.page_id), chunk_index: Number(r.chunk_index), chunk_source: r.chunk_source, chunk_id: Number(r.chunk_id), chunk_text: r.chunk_text }));
 }
 
 export interface WantedPageRow {
