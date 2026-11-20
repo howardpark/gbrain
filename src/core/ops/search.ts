@@ -17,7 +17,7 @@ import { stampKeywordSupersession } from '../search/supersession-chain.ts';
 import { KEYWORD_SEARCH_TELEMETRY_MODE, recordLookupTelemetry } from '../search/telemetry.ts';
 import { anchorOpResults } from '../search/entity-anchor.ts';
 import { applyQueryArms } from '../search/query-arms.ts';
-import { exactWiden, exactWidenRan, searchFactsArm } from './search-widen.ts';
+import { exactWiden, searchFactsArm } from './search-widen.ts';
 import { FIELDS_PARAM, RETURN_UNIT_PARAM, RETURN_WINDOW_PARAM } from './search-params.ts';
 import { factRowOutput } from '../search/facts-arm.ts';
 import { cutoffAsOfDay, resolveOpDateBounds, type DateBounds } from '../search/date-bounds.ts';
@@ -525,7 +525,7 @@ async function buildRetrievalResponseMeta(
     } : {}),
     ...(!m?.operators && opts.operators ? (() => { const opM = safeOperatorsMeta(opts.operators); return opM ? { operators: opM } : {}; })() : {}),
     ...((m?.degraded !== undefined || degraded.length > 0) ? { degraded } : {}),
-    ...(opts.timings && exactWidenRan(opts.timings) ? { exact_widened: true } : {}),
+    ...(opts.timings?.exactWidened ? { exact_widened: true } : {}),
     projection_readiness: readiness,
     ...(opts.typeFilterNotice ? { type_filter_notice: opts.typeFilterNotice } : {}),
     ...(savedFacts.length ? { saved_facts: savedFacts } : {}),
@@ -817,7 +817,7 @@ const search: Operation = {
       await stampKeywordRows(ctx, results, { ...scope, excludePrivate, ...cutoff }, queryText, startedAt, timings, paging.match === 'keyword' && !names, keywordDegraded);
       const kwLatencyMs = Date.now() - startedAt;
       // The facts arm and exact widening, as on the hybrid path (an enumerating `match: "keyword"` page keeps its rows as they are).
-      const widened = page ? null : await exactWiden(ctx, p, ops.cleanQuery, await searchFactsArm(ctx, p, ops.cleanQuery, results, { scope, excludePrivate, filtered: !!types || !!where, queryEmbedding: null, limit, timings, operators: ops }), { scope, limit, callKey: timings, filtered: !!types || !!where, degraded: keywordDegraded, operators: ops });
+      const widened = page ? null : await exactWiden(ctx, p, ops.cleanQuery, await searchFactsArm(ctx, p, ops.cleanQuery, results, { scope, excludePrivate, filtered: !!types || !!where, queryEmbedding: null, limit, timings, operators: ops }), { scope, limit, timings, filtered: !!types || !!where, degraded: keywordDegraded, operators: ops });
       return evidenceOutput(ctx, p, widened?.results ?? results, plan, { ...scope, excludePrivate }, null, snippetCap, timings,
         async (rows, operatorMeetings) => withCountMeta(withCountMeta(await buildRetrievalResponseMeta(ctx, scope, ops.cleanQuery, rows, null, { conceptHint: true, types, typeFilterNotice: typeFilter.notice, filterHintFor: { op: 'search', p }, timings, operatorMeetings, operators: ops, ...cutoff }),
           page ?? (keywordCount ? keywordCountMeta(await timings.part('response', 'keyword_count', () => keywordCount), offset + limit) : { meta: {} })), { meta: {}, degraded: keywordDegraded }), page !== null, undefined, ops,
@@ -869,7 +869,7 @@ const search: Operation = {
     };
     const page = await chooseFill(found, await opStages(withoutFill(found), true), limit, hits => opStages(hits, false),
       t => [t.results, t.fanned.fanout, t.fanned.entity, t.capped.meta], rows => withEvidence(ctx, p, rows, plan, { ...scope, excludePrivate }, capturedMeta, ops));
-    const { capped, declarations, fanned } = page, widened = await exactWiden(ctx, p, ops.cleanQuery, page.results, { scope, limit, callKey: timings, filtered: !!types || !!where, degraded: (capturedMeta as HybridSearchMeta | null)?.degraded, operators: ops }), results = widened.results;
+    const { capped, declarations, fanned } = page, widened = await exactWiden(ctx, p, ops.cleanQuery, page.results, { scope, limit, timings, filtered: !!types || !!where, degraded: (capturedMeta as HybridSearchMeta | null)?.degraded, operators: ops }), results = widened.results;
     const latency_ms = Date.now() - startedAt;
     bumpLastRetrievedAt(ctx.engine, results.map((r) => r.page_id));
     return evidenceOutput(ctx, p, results, plan, { ...scope, excludePrivate }, capturedMeta, snippetCap, timings,
@@ -1249,7 +1249,7 @@ const query: Operation = {
     const queryScope = { ...querySourceScope, excludePrivate, detail };
     const page = await queryFillPage(ctx.engine, where, found, reference, results, crag.escalated, () => resolveEffectiveLimit(ctx, p), hits => opStages(hits, false),
       t => [t.results, t.fanned.fanout, t.fanned.entity, t.pageCapMeta, t.grade], rows => withEvidence(ctx, p, rows, plan, queryScope, capturedMeta, ops));
-    const widened = await exactWiden(ctx, p, ops.cleanQuery, page.results, { scope: querySourceScope, limit: await resolveEffectiveLimit(ctx, p), callKey: timings, filtered: !!types || !!where, degraded: (capturedMeta as HybridSearchMeta | null)?.degraded, operators: ops }); results = widened.results;
+    const widened = await exactWiden(ctx, p, ops.cleanQuery, page.results, { scope: querySourceScope, limit: await resolveEffectiveLimit(ctx, p), timings, filtered: !!types || !!where, degraded: (capturedMeta as HybridSearchMeta | null)?.degraded, operators: ops }); results = widened.results;
     const { declarations, fanned } = page;
 
     // v0.37.0 (D11): op-layer last_retrieved_at write-back. Same shape as the

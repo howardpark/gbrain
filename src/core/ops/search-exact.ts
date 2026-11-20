@@ -53,7 +53,7 @@ async function withoutHeldSnippets<M extends ExactMatch>(engine: BrainEngine, ma
     const at = find(text);
     if (!at) return;
     const id = Number(r.page_id);
-    hits.set(id, [...(hits.get(id) ?? []), { chunk_index: Number(r.chunk_index), chunk_source: r.chunk_source,
+    hits.set(id, [...(hits.get(id) ?? []), { chunk_index: Number(r.chunk_index), chunk_source: r.chunk_source, ...(r.chunk_id !== undefined ? { chunk_id: Number(r.chunk_id) } : {}),
       text: text.slice(Math.max(0, at[0] - EXACT_SNIPPET_CONTEXT), at[1] + EXACT_SNIPPET_CONTEXT).split('\u0000').join('') }]);
   });
   return matches.flatMap(m => {
@@ -190,7 +190,7 @@ const search_exact: Operation = {
       limit: params.limit, ...(params.after !== undefined ? { afterPageId: params.after } : {}), deadlineMs: startedAt + params.seconds * 1000,
     });
     const { stampPageTrust } = await import('../eligibility/stamp.ts');
-    const matches = await stampPageTrust(ctx.engine, visible.map(m => ({ ...m, chunk_text: m.snippets.map(s => s.text).join('\n') })), floor);
+    const matches = await stampPageTrust(ctx.engine, visible.map(m => ({ ...m, snippets: m.snippets.map(({ chunk_id: _id, ...s }) => s), chunk_text: m.snippets.map(s => s.text).join('\n') })), floor);
     // GST-687: an untrusted reader gets a chat page's snippets, or snippets below the owner's tier, quoted (tool calls summarized on a chat page).
     const { quotePageText, quotesStored } = await import('../search/transcript-quote.ts');
     // GST-4961: a verified operator-authored meeting whose snippets still read as notes is quoted by its tier alone.
