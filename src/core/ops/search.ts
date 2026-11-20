@@ -17,6 +17,8 @@ import { stampKeywordSupersession } from '../search/supersession-chain.ts';
 import { KEYWORD_SEARCH_TELEMETRY_MODE, recordLookupTelemetry } from '../search/telemetry.ts';
 import { anchorOpResults } from '../search/entity-anchor.ts';
 import { applyQueryArms } from '../search/query-arms.ts';
+import { exactWiden, exactWidenRan, searchFactsArm } from './search-widen.ts';
+import { FIELDS_PARAM, RETURN_UNIT_PARAM, RETURN_WINDOW_PARAM } from './search-params.ts';
 import { factRowOutput } from '../search/facts-arm.ts';
 import { cutoffAsOfDay, resolveOpDateBounds, type DateBounds } from '../search/date-bounds.ts';
 import { rethrowCapabilityRefusal } from '../engine-capability-refusal.ts';
@@ -175,27 +177,6 @@ function searchOutput(ctx: OperationContext, p: Record<string, unknown>, results
   const finalRows = projectRows(fenceTranscriptRows(capped, { count: text => countEvidenceTokens(text, delivery.tokenizer), delivery }, untrusted, operatorMeetings).map(factRowOutput), rows, lean);
   return emit(output, attachTerms(capped, finalRows, output.meta));
 }
-
-/** C1: the per-call row-shape escape hatch shared by `search` and `query` (`detail` is query's low/medium/high). */
-const FIELDS_PARAM = {
-  type: 'string' as const,
-  enum: ['lean', 'full'],
-  description: "lean (remote default) or full.",
-  fullSurfaceOnly: true,
-};
-
-/** Evidence delivery params shared by `search` and `query`. */
-const RETURN_UNIT_PARAM = {
-  type: 'string' as const,
-  enum: ['chunk', 'window', 'section', 'page', 'auto'],
-  description: 'auto = whole chats.',
-};
-const RETURN_WINDOW_PARAM = {
-  type: 'number' as const,
-  minimum: 1,
-  description: 'Window radius 1-3.',
-  fullSurfaceOnly: true,
-};
 
 /**
  * With a plan, `token_budget` budgets the delivered evidence, so query's
@@ -544,6 +525,7 @@ async function buildRetrievalResponseMeta(
     } : {}),
     ...(!m?.operators && opts.operators ? (() => { const opM = safeOperatorsMeta(opts.operators); return opM ? { operators: opM } : {}; })() : {}),
     ...((m?.degraded !== undefined || degraded.length > 0) ? { degraded } : {}),
+    ...(opts.timings && exactWidenRan(opts.timings) ? { exact_widened: true } : {}),
     projection_readiness: readiness,
     ...(opts.typeFilterNotice ? { type_filter_notice: opts.typeFilterNotice } : {}),
     ...(savedFacts.length ? { saved_facts: savedFacts } : {}),
@@ -834,13 +816,15 @@ const search: Operation = {
       const results = await keepFrontmatterMatches(ctx.engine, rawKw.map(r => ({ ...r })), where);
       await stampKeywordRows(ctx, results, { ...scope, excludePrivate, ...cutoff }, queryText, startedAt, timings, paging.match === 'keyword' && !names, keywordDegraded);
       const kwLatencyMs = Date.now() - startedAt;
-      return evidenceOutput(ctx, p, results, plan, { ...scope, excludePrivate }, null, snippetCap, timings,
+      // The facts arm and exact widening, as on the hybrid path (an enumerating `match: "keyword"` page keeps its rows as they are).
+      const widened = page ? null : await exactWiden(ctx, p, ops.cleanQuery, await searchFactsArm(ctx, p, ops.cleanQuery, results, { scope, excludePrivate, filtered: !!types || !!where, queryEmbedding: null, limit, timings, operators: ops }), { scope, limit, callKey: timings, filtered: !!types || !!where, degraded: keywordDegraded, operators: ops });
+      return evidenceOutput(ctx, p, widened?.results ?? results, plan, { ...scope, excludePrivate }, null, snippetCap, timings,
         async (rows, operatorMeetings) => withCountMeta(withCountMeta(await buildRetrievalResponseMeta(ctx, scope, ops.cleanQuery, rows, null, { conceptHint: true, types, typeFilterNotice: typeFilter.notice, filterHintFor: { op: 'search', p }, timings, operatorMeetings, operators: ops, ...cutoff }),
           page ?? (keywordCount ? keywordCountMeta(await timings.part('response', 'keyword_count', () => keywordCount), offset + limit) : { meta: {} })), { meta: {}, degraded: keywordDegraded }), page !== null, undefined, ops,
-        (libPresent) => maybeCaptureSearch(ctx, queryText, results, kwLatencyMs, false, null, libPresent || Boolean(p.libraries || p.library_pins)));
+        (libPresent) => maybeCaptureSearch(ctx, queryText, widened?.results ?? results, kwLatencyMs, false, null, libPresent || Boolean(p.libraries || p.library_pins)));
     }
 
-    let capturedMeta: HybridSearchMeta | null = null;
+    let capturedMeta: HybridSearchMeta | null = null; let queryEmbedding: Float32Array | null = null;
     const searchDone = Promise.withResolvers<void>();
     const keywordCount = ops.ftsExclusionsOmitted ? null : timings.overlap('keyword_count', startKeywordCount(ctx.engine, ops.compiledWebsearchQuery, types, readOpts, searchDone.promise));
     const resolving = offset === 0 ? startEntityResolution(ctx, ops.cleanQuery, { ...scope, excludePrivate, ...cutoff }) : undefined;
@@ -865,7 +849,7 @@ const search: Operation = {
       _timings: timings,
     };
     const found = await hybridSearchCached(ctx.engine, queryText, {
-      ...searchOpts, anyWordFill: true, onMeta: (m) => { capturedMeta = m; }, explain: p.explain === true, explainTarget: explainPrep?.trace,
+      ...searchOpts, anyWordFill: true, onMeta: (m) => { capturedMeta = m; }, onQueryEmbedding: (e) => { queryEmbedding = e; }, explain: p.explain === true, explainTarget: explainPrep?.trace,
     }).finally(searchDone.resolve);
     const opStages = async (hits: SearchResult[], first: boolean) => {
       const capped = capVectorOnlyPages(hits, pageCap);
@@ -879,17 +863,18 @@ const search: Operation = {
       let results = filterExcludedRows(fanned.results.map(r => ({ ...r })), ops);
       if (first) await emitFanoutNotices(ctx, fanned.fanout, { ...scope, ...cutoff });
       results = filterExcludedRows(await keepFrontmatterMatches(ctx.engine, await timings.stage('anchoring', () => anchorOpResults(ctx.engine, p, ops.cleanQuery, results, { ...scope, excludePrivate, requireSafeChunks, filtered: !!types || !!where, evidencePlan: !!plan })), where), ops);
+      results = await searchFactsArm(ctx, p, ops.cleanQuery, results, { scope, excludePrivate, filtered: !!types || !!where, queryEmbedding, limit, timings, operators: ops });
       stampDeepResearchIds(results);
       return { capped, declarations, fanned, results };
     };
     const page = await chooseFill(found, await opStages(withoutFill(found), true), limit, hits => opStages(hits, false),
       t => [t.results, t.fanned.fanout, t.fanned.entity, t.capped.meta], rows => withEvidence(ctx, p, rows, plan, { ...scope, excludePrivate }, capturedMeta, ops));
-    const { capped, declarations, fanned, results } = page;
+    const { capped, declarations, fanned } = page, widened = await exactWiden(ctx, p, ops.cleanQuery, page.results, { scope, limit, callKey: timings, filtered: !!types || !!where, degraded: (capturedMeta as HybridSearchMeta | null)?.degraded, operators: ops }), results = widened.results;
     const latency_ms = Date.now() - startedAt;
     bumpLastRetrievedAt(ctx.engine, results.map((r) => r.page_id));
     return evidenceOutput(ctx, p, results, plan, { ...scope, excludePrivate }, capturedMeta, snippetCap, timings,
       async (rows, operatorMeetings) => withCountMeta(withExplainTarget({ ...(await buildRetrievalResponseMeta(ctx, scope, ops.cleanQuery, rows, capturedMeta, { conceptHint: true, types, typeFilterNotice: typeFilter.notice, declarations, feedbackOp: 'search', entity: fanned.entity, filterHintFor: { op: 'search', p }, timings, operatorMeetings, operators: ops, ...cutoff })), ...(fanned.fanout ? { fanout: fanned.fanout } : {}), ...(capped.meta ? { page_cap: capped.meta } : {}) }, finishExplainTarget(ctx, p, explainPrep, rows, 'search', capturedMeta?.degraded)),
-        keywordCount ? keywordCountMeta(await timings.part('response', 'keyword_count', () => keywordCount), offset + limit, !!(fanned.entity || fanned.fanout)) : { meta: {} }), false, page.delivered, ops,
+        keywordCount ? keywordCountMeta(await timings.part('response', 'keyword_count', () => keywordCount), offset + limit, !!(fanned.entity || fanned.fanout)) : { meta: {} }), false, widened.delivered(page.delivered), ops,
       (libPresent) => maybeCaptureSearch(ctx, queryText, results, latency_ms, true, capturedMeta, libPresent || Boolean(p.libraries || p.library_pins)));
   },
   scope: 'read', mutating: false,
@@ -1264,7 +1249,7 @@ const query: Operation = {
     const queryScope = { ...querySourceScope, excludePrivate, detail };
     const page = await queryFillPage(ctx.engine, where, found, reference, results, crag.escalated, () => resolveEffectiveLimit(ctx, p), hits => opStages(hits, false),
       t => [t.results, t.fanned.fanout, t.fanned.entity, t.pageCapMeta, t.grade], rows => withEvidence(ctx, p, rows, plan, queryScope, capturedMeta, ops));
-    results = page.results;
+    const widened = await exactWiden(ctx, p, ops.cleanQuery, page.results, { scope: querySourceScope, limit: await resolveEffectiveLimit(ctx, p), callKey: timings, filtered: !!types || !!where, degraded: (capturedMeta as HybridSearchMeta | null)?.degraded, operators: ops }); results = widened.results;
     const { declarations, fanned } = page;
 
     // v0.37.0 (D11): op-layer last_retrieved_at write-back. Same shape as the
@@ -1276,7 +1261,7 @@ const query: Operation = {
     // #3800: cap AFTER capture/meta/CRAG so every internal consumer graded
     // and recorded the real payload; only the returned envelope is snipped.
     return evidenceOutput(ctx, p, results, plan, queryScope, capturedMeta, snippetCap, timings,
-      async (rows, operatorMeetings) => withCountMeta(withExplainTarget({ ...(await buildRetrievalResponseMeta(ctx, querySourceScope, ops.cleanQuery, rows, capturedMeta, { types, typeFilterNotice: typeFilter.notice, declarations, feedbackOp: 'query', entity: fanned.entity, filterHintFor: { op: 'query', p }, timings, operatorMeetings, operators: ops, ...cutoff })), crag, ...(fanned.fanout ? { fanout: fanned.fanout } : {}), ...(pageCapMeta ? { page_cap: pageCapMeta } : {}) }, finishExplainTarget(ctx, p, explainPrep, rows, 'query', capturedMeta?.degraded)), keywordCount ? keywordCountMeta(await timings.part('response', 'keyword_count', () => keywordCount), ((p.offset as number) || 0) + rows.length, !!(fanned.entity || fanned.fanout), queryUnlistedCountFilters(p).filter(k => k !== 'since' && k !== 'until')) : { meta: {} }), false, 'delivered' in page ? page.delivered : undefined, ops,
+      async (rows, operatorMeetings) => withCountMeta(withExplainTarget({ ...(await buildRetrievalResponseMeta(ctx, querySourceScope, ops.cleanQuery, rows, capturedMeta, { types, typeFilterNotice: typeFilter.notice, declarations, feedbackOp: 'query', entity: fanned.entity, filterHintFor: { op: 'query', p }, timings, operatorMeetings, operators: ops, ...cutoff })), crag, ...(fanned.fanout ? { fanout: fanned.fanout } : {}), ...(pageCapMeta ? { page_cap: pageCapMeta } : {}) }, finishExplainTarget(ctx, p, explainPrep, rows, 'query', capturedMeta?.degraded)), keywordCount ? keywordCountMeta(await timings.part('response', 'keyword_count', () => keywordCount), ((p.offset as number) || 0) + rows.length, !!(fanned.entity || fanned.fanout), queryUnlistedCountFilters(p).filter(k => k !== 'since' && k !== 'until')) : { meta: {} }), false, widened.delivered('delivered' in page ? page.delivered : undefined), ops,
       (libPresent) => {
         if (!isEvalCaptureEnabled(ctx.config)) return;
         const meta: HybridSearchMeta = capturedMeta ?? {
