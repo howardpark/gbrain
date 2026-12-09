@@ -182,7 +182,7 @@ async function served(publishSkills: boolean): Promise<Operation[]> {
 }
 
 const SERVED_CORE_MAX_MODEL_CHARS = 16_500;
-const SERVED_CORE_MAX_JSON_CHARS = 18_000;
+const SERVED_CORE_MAX_JSON_CHARS = 18_100; // get_page omit_facts (#5645): +100 (18,052 measured with it)
 const SERVED_CORE_MAX_TOKENS = 5_000;
 
 describe('served core tool list (<5K token profile for non-reloading hosts)', () => {
