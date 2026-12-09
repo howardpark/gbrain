@@ -143,6 +143,7 @@ const WRITES_NO_TRUST_ROW: Readonly<Record<string, string>> = {
   remove_tag: 'a tag row', add_tag: 'a tag row', remove_link: 'a link row', add_link: 'a link row', ontology_propose: 'ontology proposals',
   memory_propose: 'proposals', memory_write: 'requires an attested person; its fact rows go through the same journal as remember',
   learned_keep: 'the learning ledger row only', learned_undo: 'reverses through the owning op (forget, loops_close, revert_version), each driven or listed here',
+  log_action: 'the action ledger', policy_reserve: 'the action ledger', onboarding_off: 'the first-session suggestion record', propose_decide: 'the stored proposal decision',
   forget: 'withdraws facts through the journal, as forget_fact', delete_page: 'a soft delete through the journal', restore_page: 'a restore through the journal',
 };
 
@@ -161,6 +162,10 @@ const DRIVEN: Step[] = [
   { op: 'remember', args: () => ({ fact: 'Beta likes tea', entity: 'notes/beta', provenance: 'told directly' }) },
   { op: 'extract_facts', args: () => ({ turn_text: 'Beta said they like tea.', session_id: 'strict-1' }) },
   { op: 'extract_entities', args: () => ({ text: 'Beta met Gamma.', source_slug: 'notes/alpha' }) },
+  { op: 'correct', args: () => ({ rule: 'Never call Beta the CTO.', entity: 'notes/beta', content_origin: 'user_said' }) },
+  { op: 'household_add', args: () => ({ kind: 'supply', title: 'Tea bags', cadence: '30d' }) },
+  { op: 'household_mark', args: () => ({ slug: 'household/supplies/tea-bags', event: 'done' }) },
+  { op: 'household_replace', args: () => ({}) },
   { op: 'forget_fact', args: () => ({ id: 1, reason: 'superseded by newer notes' }) },
   { op: 'edit_page', args: s => ({ slug: 'notes/beta', expected_revision: s.revision, edits: [{ old_text: 'Beta body', new_text: 'Beta edited body' }] }) },
   { op: 'revert_version', args: s => ({ slug: 'notes/beta', version_id: s.versionId, expected_revision: s.revision }) },
