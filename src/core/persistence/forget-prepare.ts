@@ -37,7 +37,6 @@ import type { CompanionPage, PageMutationFile, PreparedMutation } from './coordi
 import type { WriteAuthority, WriteRequest } from './model.ts';
 import { isHoldingSlug } from '../facts-fence.ts';
 import { prepareFenceRowRetirement } from '../facts/fence-fact-append.ts';
-import { withTrustKeep } from './context.ts';
 
 interface ForgetTarget { id: number; entity_slug: string | null; trust_tier?: string | null }
 
