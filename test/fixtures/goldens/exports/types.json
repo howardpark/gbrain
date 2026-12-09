@@ -8621,7 +8621,7 @@
         "kind": "function",
         "name": "ownerFileTrust",
         "signature": [
-          "(engine: Pick<BrainEngine, \"executeRaw\">, sourceId: string, frontmatter?: Record<string, unknown> | null, sourceUri?: string | null) => Promise<WriteTrust>"
+          "(engine: Pick<BrainEngine, \"readSourceRow\">, sourceId: string, frontmatter?: Record<string, unknown> | null, sourceUri?: string | null) => Promise<WriteTrust>"
         ]
       },
       {

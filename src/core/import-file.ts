@@ -1206,7 +1206,7 @@ export async function importFromFile(
  * lowered by the page's markers, as `ownerSourceGateInput` reads it for a markdown file. A code or image file has no
  * frontmatter to lower it. A coordinated import (`prepare`) is declared by its journaled request instead.
  */
-export async function ownerFileTrust(engine: Pick<BrainEngine, 'executeRaw'>, sourceId: string, frontmatter?: Record<string, unknown> | null, sourceUri?: string | null): Promise<WriteTrust> {
+export async function ownerFileTrust(engine: Pick<BrainEngine, 'readSourceRow'>, sourceId: string, frontmatter?: Record<string, unknown> | null, sourceUri?: string | null): Promise<WriteTrust> {
   return writeTrustOfGate(await ownerSourceGateInput(engine, sourceId, frontmatter, sourceUri))!;
 }
 
