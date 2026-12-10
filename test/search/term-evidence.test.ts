@@ -845,6 +845,8 @@ describe('search & query end-to-end (MCP + CLI JSON + privacy + zero extra DB qu
     // 5b. Caller-visible _meta.retrieval.saved_facts carrying a redaction marker fails closed even when no returned row has a marker.
     const factBearer = 'savedfactlowercasetoken1234567890abcd';
     try {
+      // With search's facts arm on, the fact is a returned row; this step is about the saved_facts block, so the arm is off.
+      await engine.setConfig('search.search_facts_arm', 'false');
       await engine.insertFact({
         fact: `Heron pricing token Authorization: Bearer ${factBearer}`,
         kind: 'fact',
@@ -860,6 +862,7 @@ describe('search & query end-to-end (MCP + CLI JSON + privacy + zero extra DB qu
       expect((factRes._meta?.retrieval as Record<string, unknown> | undefined)?.term_evidence).toBeUndefined();
     } finally {
       await engine.executeRaw(`DELETE FROM facts WHERE entity_slug = 'notes/heron-pricing'`);
+      await engine.setConfig('search.search_facts_arm', 'true');
     }
 
     // 6. Visible redacted rows (API keys, lowercase bearer, padded share keys, neutralized transcripts, two secrets on one line):
