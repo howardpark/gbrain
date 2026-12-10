@@ -45,8 +45,11 @@ import { asOwner } from './helpers/owner-tier.ts';
  * measured); search unchanged. #12897 (search.evidence_date_header now
  * defaults on, adding one [observed ...] header line per delivered row):
  * search 3356 -> 3609 (3437 measured), query 3870 -> 4073 (3879 measured).
+ * #7743 (`search` runs the facts arm query runs, so the fixture's two matched
+ * facts come back as rows): search 3609 -> 4052 (3859 measured); query
+ * unchanged.
  */
-const CEILINGS = { search: 3609, query: 4073 };
+const CEILINGS = { search: 4052, query: 4073 };
 /**
  * The keyless fixture also gets the operator contract's degraded_recall
  * notice (F3) on every HTTP call. It is bounded on its own so the ceilings
