@@ -203,9 +203,24 @@ for (const backend of testBackends()) {
     }, 120_000);
 
     test('search saved_facts: the conversation-derived fact is quoted, the remembered one is not', async () => {
+      // With the facts arm on (search.search_facts_arm, default on) matched facts come back as rows, not as saved_facts; the arm off keeps the block.
+      await engine.setConfig('search.search_facts_arm', 'false');
       const meta: Record<string, unknown> = {};
-      await operationsByName.search!.handler(remoteCtx({ emitResponseMeta: (key: string, value: unknown) => { meta[key] = value; } }), { query: KEY, limit: 20 });
+      try { await operationsByName.search!.handler(remoteCtx({ emitResponseMeta: (key: string, value: unknown) => { meta[key] = value; } }), { query: KEY, limit: 20 }); }
+      finally { await engine.executeRaw("DELETE FROM config WHERE key = 'search.search_facts_arm'"); }
       expectQuotedFacts((meta.retrieval as { saved_facts?: Fact[] }).saved_facts ?? [], factIds);
+    }, 120_000);
+
+    test('search facts arm: a conversation-derived fact row is quoted, a remembered fact row is not', async () => {
+      const rows = await operationsByName.search!.handler(remoteCtx(), { query: KEY, limit: 20 }) as Row[];
+      const chat = rows.find(r => r.result_type === 'fact' && r.fact_id === String(chatFactId));
+      const own = rows.find(r => r.result_type === 'fact' && r.fact_id === String(ownFactId));
+      expect(chat).toBeDefined();
+      expect(own).toBeDefined();
+      expect(chat!.quoted).toBe('transcript');
+      expect(inside(chat!.chunk_text!, `fact ${chatFactId}`)).toContain(CHAT_FACT);
+      expect(own!.quoted).toBeUndefined();
+      expect(own!.chunk_text).toContain(OWN_FACT);
     }, 120_000);
 
     test('a failed fact source lookup withholds saved_facts and recall facts with a degraded stage, never unquoted', async () => {
