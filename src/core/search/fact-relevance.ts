@@ -373,7 +373,8 @@ export async function collectFactCandidates(engine: BrainEngine, question: strin
   add(byEntity, true);
   const candidates = [...found.values()];
   const terms = heldTerms(searched, candidates);
-  const stems = await wordStems(engine, [...new Set([...terms, ...candidates.flatMap(c => [...wordsOf(c)])])].filter(w => !neutralWord(w)));
+  // No candidate to score and no literal-term check to make: the stems would be read for nothing (one round trip).
+  const stems = !candidates.length && !literal ? null : await wordStems(engine, [...new Set([...terms, ...candidates.flatMap(c => [...wordsOf(c)])])].filter(w => !neutralWord(w)));
   return { candidates, cosine, column: !!column, terms, stems, literal };
 }
 
