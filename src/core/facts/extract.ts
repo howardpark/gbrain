@@ -38,6 +38,7 @@ import { resolveNoiseScrubberConfig } from './noise-scrubber-config.ts';
 import { CHANGE_CUE } from './slots.ts';
 import { isNullLikeEntity } from './write-single.ts';
 import { isAIInvocationPolicyError } from '../ai/invocation-guard.ts';
+import { curationLanguageDirective } from '../ai/curation-language.ts';
 
 /**
  * v0.31 (D15): kill-switch for fact extraction.
@@ -705,9 +706,11 @@ export async function extractFactsFromTurnWithOutcome(
     getMissingConfidence(input.engine),
     input.variant ?? getExtractorVariant(input.engine),
   ]);
-  const extractorSystem = promptAppendix
+  // Curation language: fact text follows the source turn's language (config dream.curation.output_language).
+  const languageDirective = await curationLanguageDirective(input.engine, cleaned);
+  const extractorSystem = (promptAppendix
     ? `${buildExtractorSystem(admitsLow, variant)}\n\n${promptAppendix}`
-    : buildExtractorSystem(admitsLow, variant);
+    : buildExtractorSystem(admitsLow, variant)) + languageDirective;
   const responseSchema = factsResponseSchema(variant);
   const dateLine = variant.dateGrounding ? `${observationDateLine(input.observationDate ?? null)}\n` : '';
   const speakerLine = input.userSpeaker
