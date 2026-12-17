@@ -22,7 +22,9 @@
  * stopwords count on neither side (GBRA-574 A4), so an as-of phrasing does not
  * dilute the share. Its denominator grows with a long fact's own term count,
  * so a fact stuffed with common words cannot match most questions. Order:
- * score, then newest valid_from, then id.
+ * score, then newest valid_from, then id. The keyword arm's own pool is cut by
+ * how many distinct query terms a fact holds first, then ts_rank_cd, newest
+ * valid_from and id.
  *
  * Errors: a missing embedding column or a dimension mismatch skips the cosine
  * arm (expected on old or migrating brains); any other database error throws,
@@ -306,10 +308,17 @@ export async function collectFactCandidates(engine: BrainEngine, question: strin
     const doc = factsFtsDocument('f');
     const tsq = `NULLIF(replace(plainto_tsquery('${getFtsLanguage()}'::regconfig, $${p.length + 1})::text, ' & ', ' | '), '')::tsquery`;
     // A fact holding every searched word is pooled ahead of any partial match, however many partial matches rank higher.
+    // The WHERE stays the OR query on the indexed expression (idx_facts_fts); the ORDER BY puts the facts that hold the
+    // most distinct query terms first, so a frequent term (a person's name) repeated in many facts cannot push out the
+    // one fact that holds them all. Each term is matched as its own plainto_tsquery, so stemming and stopwords follow
+    // the brain's config. The document is computed once per candidate row in the inner select (OFFSET 0 keeps the
+    // planner from inlining it back into every term's match) and the outer select reuses it.
+    const coverage = `(SELECT count(*) FROM unnest($${p.length + 3}::text[]) AS qt(w) WHERE f.fts_doc @@ plainto_tsquery('${getFtsLanguage()}'::regconfig, qt.w))`;
     return customPlan<Row>(engine,
-      `SELECT ${COLS}, ${allSim ? simSql : 'NULL::float8 AS similarity'} FROM facts f WHERE ${where} AND ${doc} @@ ${tsq}
-       ORDER BY (${doc} @@ plainto_tsquery('${getFtsLanguage()}'::regconfig, $${p.length + 1})) DESC, ts_rank_cd(${doc}, ${tsq}) DESC, COALESCE(f.valid_from, f.created_at) DESC, f.id DESC LIMIT $${p.length + 2}`,
-      [...p, searched.join(' '), opts.depth.keyword], Boolean(scope.excludePrivate || opts.filters?.includeExpired));
+      `SELECT ${COLS}, ${allSim ? simSql : 'NULL::float8 AS similarity'}
+         FROM (SELECT f.*, ${doc} AS fts_doc FROM facts f WHERE ${where} AND ${doc} @@ ${tsq} OFFSET 0) f
+        ORDER BY (f.fts_doc @@ plainto_tsquery('${getFtsLanguage()}'::regconfig, $${p.length + 1})) DESC, ${coverage} DESC, ts_rank_cd(f.fts_doc, ${tsq}) DESC, COALESCE(f.valid_from, f.created_at) DESC, f.id DESC LIMIT $${p.length + 2}`,
+      [...p, searched.join(' '), opts.depth.keyword, searched], Boolean(scope.excludePrivate || opts.filters?.includeExpired));
   };
   const nearest = async (): Promise<Row[]> => {
     if (!vec) return [];
@@ -362,7 +371,8 @@ export async function collectFactCandidates(engine: BrainEngine, question: strin
   add(byEntity, true);
   const candidates = [...found.values()];
   const terms = heldTerms(searched, candidates);
-  const stems = await wordStems(engine, [...new Set([...terms, ...candidates.flatMap(c => [...wordsOf(c)])])].filter(w => !neutralWord(w)));
+  // No candidate to score and no literal-term check to make: the stems would be read for nothing (one round trip).
+  const stems = !candidates.length && !literal ? null : await wordStems(engine, [...new Set([...terms, ...candidates.flatMap(c => [...wordsOf(c)])])].filter(w => !neutralWord(w)));
   return { candidates, cosine, column: !!column, terms, stems, literal };
 }
 

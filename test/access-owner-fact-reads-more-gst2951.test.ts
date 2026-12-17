@@ -129,6 +129,12 @@ for (const kind of testBackends()) {
     }
     const seenBy = async (who: string, canary: string, loose: string, header?: string): Promise<Surface[]> => (await seenByDetailed(who, canary, loose, header)).seen;
 
+    /** `search` names a matched fact in `_meta` only with its facts arm off; with it on the fact is a result row. The denial checks below run with the default (on). */
+    async function withoutSearchFactsArm<T>(fn: () => Promise<T>): Promise<T> {
+      await engine.setConfig('search.search_facts_arm', 'false');
+      try { return await fn(); } finally { await engine.setConfig('search.search_facts_arm', 'true'); }
+    }
+
     /** Checks the exact first denied search response (no reissue) for zero leak across whole response and identical term_evidence to an absent canary. */
     async function expectDeniedSeenEmpty(who: string, canary: string, loose: string, header?: string): Promise<void> {
       const { seen, savedRes } = await seenByDetailed(who, canary, loose, header);
@@ -243,8 +249,10 @@ for (const kind of testBackends()) {
     }, 120_000);
 
     test('the owner and a delegate bound to the owner read their private facts on every surface', async () => {
-      for (const who of ['owner', 'delegate']) expect({ who, seen: await seenBy(who, OWN, LOOSE.own) }).toEqual({ who, seen: SURFACES });
-      expect(await seenBy('owner', OWN, LOOSE.own, `member:${OWNER}`)).toEqual(SURFACES);
+      await withoutSearchFactsArm(async () => {
+        for (const who of ['owner', 'delegate']) expect({ who, seen: await seenBy(who, OWN, LOOSE.own) }).toEqual({ who, seen: SURFACES });
+        expect(await seenBy('owner', OWN, LOOSE.own, `member:${OWNER}`)).toEqual(SURFACES);
+      });
     }, 240_000);
 
     test('the entity card counts the owner\'s own private fact and the one on a world page with the world one, never a hidden or withdrawn one', async () => {
@@ -261,7 +269,7 @@ for (const kind of testBackends()) {
     }, 240_000);
 
     test('the private-facts grant still admits a private fact on a world page where it already did, and only for its credential', async () => {
-      expect(await seenBy('granted', GRANTED, 'none')).toEqual(['entity card', 'search entity facts', 'search saved facts']);
+      expect(await withoutSearchFactsArm(() => seenBy('granted', GRANTED, 'none'))).toEqual(['entity card', 'search entity facts', 'search saved facts']);
       await expectDeniedSeenEmpty('bob', GRANTED, 'none');
     }, 240_000);
 
