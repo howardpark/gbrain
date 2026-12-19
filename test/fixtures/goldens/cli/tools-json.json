@@ -2,8 +2,8 @@
   "golden": {
     "exitCode": 0,
     "stderr": "",
-    "stdoutBytes": 357673,
-    "stdoutSha256": "8702cb66bf81076882416b16ba22d9db3d583bca10c467429c2d2be8b1ad04a0",
+    "stdoutBytes": 357863,
+    "stdoutSha256": "c4026437797131bf2f27036600298687260b32675c86f52d587540c3c878e7dc",
     "toolNames": [
       "remember",
       "entity",
@@ -532,6 +532,7 @@
           "lines": "object?",
           "max_bytes": "number?",
           "min_trust": "string?",
+          "omit_facts": "boolean?",
           "outline_from": "number?",
           "section": "string?",
           "slug": "string",
@@ -657,6 +658,10 @@
                 "external_untrusted"
               ],
               "type": "string"
+            },
+            "omit_facts": {
+              "description": "Replace the facts table with a placeholder that put_page restores.",
+              "type": "boolean"
             },
             "outline_from": {
               "description": "Outline next_from_index.",
