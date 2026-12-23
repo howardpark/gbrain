@@ -666,7 +666,7 @@ async function defaultOnKey(engine: { getConfig(key: string): Promise<string | n
   try {
     const raw = (await engine.getConfig(key))?.trim().toLowerCase();
     return !(raw === 'false' || raw === 'off' || raw === '0' || raw === 'no');
-  } catch {
+  } catch { // silent-read-ok: an on/off switch for an optional search arm; unreadable means off
     return false;
   }
 }

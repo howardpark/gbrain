@@ -36,7 +36,7 @@ export async function exactWidenEnabled(engine: { getConfig(key: string): Promis
   try {
     const raw = (await engine.getConfig(EXACT_WIDEN_KEY))?.trim().toLowerCase();
     return !(raw === 'false' || raw === 'off' || raw === '0' || raw === 'no');
-  } catch {
+  } catch { // silent-read-ok: an on/off switch for an addition to the ranked answer; unreadable means off
     return false;
   }
 }
