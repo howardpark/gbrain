@@ -220,7 +220,7 @@ for (const backend of testBackends()) {
       expect(chat).toBeDefined();
       expect(own).toBeDefined();
       expect(chat!.quoted).toBe('transcript');
-      expect(inside(chat!.chunk_text!, `fact ${chatFactId}`)).toContain(CHAT_FACT);
+      expect(inside(chat!.chunk_text!, `fact ${chatFactId}`, true)).toContain(CHAT_FACT);
       expect(own!.quoted).toBeUndefined();
       expect(own!.chunk_text).toContain(OWN_FACT);
     }, 120_000);
