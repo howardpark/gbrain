@@ -380,7 +380,9 @@ Two cross-cutting seams sit around the pipeline rather than inside it:
   phrase, under the caller's read policy (narrowed first by the chunk full-text
   index, plus the chunks that have no search vector), and merges up to three pages the rows
   do not hold: into free rows first, and for a thin result over the lowest page
-  rows. Merged rows carry `widened: "exact"`, and `_meta.retrieval.exact_widened`
+  rows. Under a `token_budget` that already cut `query`'s rows, merged rows take
+  only what is left of it and replace nothing.
+  Merged rows carry `widened: "exact"`, and `_meta.retrieval.exact_widened`
   is `true` when the scan ran. Skipped with paging, filters and dates.
   `search.exact_widen=false` turns it off (`src/core/search/exact-widen.ts`).
 - **Saved facts beside `search` and `query` results.** Both ops return, in

@@ -11,6 +11,7 @@ import { applySearchFactsArm } from '../search/query-arms.ts';
 import { filterExcludedRows, type ParsedQueryOperators } from '../search/query-operators.ts';
 import type { SearchTimings } from '../search/stage-timings.ts';
 import { EXACT_MAX_LIMIT } from '../search/exact-scan.ts';
+import { enforceTokenBudget, resultTokens } from '../search/token-budget.ts';
 import { EXACT_WIDEN_MAX_PAGES, EXACT_WIDEN_SECONDS, exactWidenEnabled, mergeExactHits, widenPhrase, widenReason } from '../search/exact-widen.ts';
 
 /** The facts arm for `search` (search/query-arms.ts applySearchFactsArm) under the op's scope and read policy, timed as the `facts_arm` stage. */
@@ -32,13 +33,15 @@ export interface ExactWidenInput {
   filtered: boolean;
   /** The query's exclusions (-word, -"phrase"): a scan hit that matches one is dropped, as on every other arm. */
   operators?: ParsedQueryOperators;
+  /** The caller's own row budget (query's token_budget without an evidence plan), which already cut `results`: merged rows take only what is left of it and replace nothing, as fact rows do. */
+  tokenBudget?: number;
 }
 
 export interface ExactWidened {
   results: SearchResult[];
   added: SearchResult[];
-  /** An evidence delivery's rows with the merged rows appended (undefined stays undefined). */
-  delivered: <D extends { rows: SearchResult[] }>(d: D | undefined) => D | undefined;
+  /** The evidence delivery made before widening, or undefined once a row was merged: `results` is then delivered as one list, so a merged row gets the same date header, budget and delivery record as the others. */
+  delivered: <D>(d: D | undefined) => D | undefined;
 }
 
 export async function exactWiden(ctx: OperationContext, p: Record<string, unknown>, query: string, results: SearchResult[], o: ExactWidenInput): Promise<ExactWidened> {
@@ -46,6 +49,8 @@ export async function exactWiden(ctx: OperationContext, p: Record<string, unknow
   try {
     if (p.offset || p.cursor || p.match === 'keyword' || o.filtered || p.since || p.until || p.lang || p.symbol_kind || p.near_symbol) return unchanged;
     if (!await exactWidenEnabled(ctx.engine)) return unchanged;
+    let left = o.tokenBudget ? o.tokenBudget - enforceTokenBudget(results, o.tokenBudget).meta.used : Infinity;
+    if (left <= 0) return unchanged;
     const phrase = widenPhrase(query);
     const reason = phrase && widenReason(results, phrase.terms, o.degraded);
     if (!phrase || !reason) return unchanged;
@@ -58,9 +63,10 @@ export async function exactWiden(ctx: OperationContext, p: Record<string, unknow
       return { slug: m.slug, page_id: m.page_id, title: m.title, type: m.type as PageType, chunk_text: m.snippets.map(s => s.text).join('\n'), chunk_source: first.chunk_source as SearchResult['chunk_source'],
         chunk_id: first.chunk_id ?? 0, chunk_index: first.chunk_index, score: 0, stale: false, source_id: m.source_id, widened: 'exact' as const };
     });
-    const merged = mergeExactHits(results, filterExcludedRows(hits, o.operators), o.limit, reason === 'thin');
-    if (!merged.added.length) return unchanged;
-    return { results: merged.rows, added: merged.added, delivered: d => d && { ...d, rows: [...d.rows, ...merged.added] } };
+    const merged = mergeExactHits(results, filterExcludedRows(hits, o.operators), o.limit, reason === 'thin' && !o.tokenBudget);
+    const added = merged.added.filter(r => { const cost = resultTokens(r); if (cost > left) return false; left -= cost; return true; });
+    if (!added.length) return unchanged;
+    return { results: [...merged.rows.slice(0, merged.rows.length - merged.added.length), ...added], added, delivered: () => undefined };
   } catch {
     return unchanged;
   }

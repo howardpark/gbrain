@@ -1249,7 +1249,7 @@ const query: Operation = {
     const queryScope = { ...querySourceScope, excludePrivate, detail };
     const page = await queryFillPage(ctx.engine, where, found, reference, results, crag.escalated, () => resolveEffectiveLimit(ctx, p), hits => opStages(hits, false),
       t => [t.results, t.fanned.fanout, t.fanned.entity, t.pageCapMeta, t.grade], rows => withEvidence(ctx, p, rows, plan, queryScope, capturedMeta, ops));
-    const widened = await exactWiden(ctx, p, ops.cleanQuery, page.results, { scope: querySourceScope, limit: await resolveEffectiveLimit(ctx, p), timings, filtered: !!types || !!where, degraded: (capturedMeta as HybridSearchMeta | null)?.degraded, operators: ops }); results = widened.results;
+    const widened = await exactWiden(ctx, p, ops.cleanQuery, page.results, { scope: querySourceScope, limit: await resolveEffectiveLimit(ctx, p), timings, filtered: !!types || !!where, degraded: (capturedMeta as HybridSearchMeta | null)?.degraded, operators: ops, tokenBudget: !plan && typeof p.token_budget === 'number' ? p.token_budget : undefined }); results = widened.results;
     const { declarations, fanned } = page;
 
     // v0.37.0 (D11): op-layer last_retrieved_at write-back. Same shape as the

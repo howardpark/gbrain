@@ -15,6 +15,7 @@ import { buildExactBatchStatement, buildExactPrefilteredStatement, runExactScan,
 import { collectFactCandidates } from '../src/core/search/fact-relevance.ts';
 import { FACTS_ARM_DISPLACE_KEY, MAX_FACT_ROWS, QUERY_FACTS_ARM_KEY, SEARCH_FACTS_ARM_KEY } from '../src/core/search/facts-arm.ts';
 import { EXACT_WIDEN_KEY, holdsEveryTerm, mergeExactHits, widenPhrase, widenReason } from '../src/core/search/exact-widen.ts';
+import { resultTokens } from '../src/core/search/token-budget.ts';
 import type { SearchResult } from '../src/core/types.ts';
 import { newSource, page, putPage } from './helpers/pinned-questions-fixture.ts';
 
@@ -209,11 +210,11 @@ describe('exact widening', () => {
     await engine.executeRaw('UPDATE content_chunks SET search_vector = NULL WHERE id = ANY($1::int[])', [hit.map(c => Number(c.id))]);
   }, 120_000);
 
-  const ctxOf = (meta: Record<string, unknown>): OperationContext => ({ engine, config: { engine: engine.kind, embedding_disabled: true } as never, remote: false, sourceId: widenSource, dryRun: false, logger,
+  const ctxOf = (meta: Record<string, unknown>, sourceId = widenSource): OperationContext => ({ engine, config: { engine: engine.kind, embedding_disabled: true } as never, remote: false, sourceId, dryRun: false, logger,
     emitResponseMeta: (k: string, v: unknown) => { meta[k] = v; }, emitNotice() {} }) as unknown as OperationContext;
-  const run = async (name: 'search' | 'query', q: string, params: Record<string, unknown> = {}) => {
+  const run = async (name: 'search' | 'query', q: string, params: Record<string, unknown> = {}, sourceId?: string) => {
     const meta: Record<string, unknown> = {};
-    const rows = await operations.find(o => o.name === name)!.handler(ctxOf(meta), { query: q, limit: 10, ...(name === 'query' ? { expand: false, use_cache: false } : {}), ...params }) as SearchResult[];
+    const rows = await operations.find(o => o.name === name)!.handler(ctxOf(meta, sourceId), { query: q, limit: 10, ...(name === 'query' ? { expand: false, use_cache: false } : {}), ...params }) as SearchResult[];
     return { rows, meta: (meta.retrieval ?? {}) as Record<string, unknown> };
   };
 
@@ -240,6 +241,33 @@ describe('exact widening', () => {
       expect(hit!.chunk_id).toBeGreaterThan(0);
       expect(meta.exact_widened).toBe(true);
       expect(rows.filter(r => r.widened).length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  test("a caller's token_budget bounds the merged rows too: none past what the ranked rows left, one that fits", async () => {
+    await reset();
+    const tight = await run('query', PHRASE, { token_budget: 12 });
+    expect(tight.rows.filter(r => r.widened)).toEqual([]);
+    const roomy = await run('query', PHRASE, { token_budget: 4000 });
+    expect(roomy.rows.some(r => r.widened && r.slug === 'notes/long-plan')).toBe(true);
+    expect(roomy.rows.reduce((n, r) => n + resultTokens(r), 0)).toBeLessThanOrEqual(4000);
+  });
+
+  test('a merged row beside an any-word fill row gets the date header and the evidence delivery the others got', async () => {
+    await reset();
+    const own = await newSource(engine);
+    // The strict row matches by stem only (so the result is thin), the second page holds one word (the any-word fill, which
+    // delivers the page's evidence before the widening), and the third holds the words in a chunk with no search vector.
+    await putPage(engine, own, 'notes/stemmed', page('note', 'Stemmed', 'The zephyr quartz lights are on the list.'));
+    await putPage(engine, own, 'notes/one-word', page('note', 'One word', 'The quartz fair opens in spring.'));
+    await putPage(engine, own, 'notes/unindexed', page('note', 'Unindexed', 'The zephyr quartz lighting contract is signed.'));
+    await engine.executeRaw(`UPDATE content_chunks SET search_vector = NULL WHERE page_id IN (SELECT id FROM pages WHERE source_id = $1 AND slug = 'notes/unindexed')`, [own]);
+    for (const name of ['search', 'query'] as const) {
+      const { rows } = await run(name, 'zephyr quartz lighting', { return_unit: 'window' }, own);
+      expect(rows.map(r => r.slug), name).toEqual(['notes/stemmed', 'notes/one-word', 'notes/unindexed']);
+      expect(rows[1]!.keyword_fill, name).toBe(true);
+      expect(rows[2]!.widened, name).toBe('exact');
+      expect(rows.filter(r => !r.chunk_text.startsWith('[observed ')).map(r => r.slug), name).toEqual([]);
     }
   });
 
