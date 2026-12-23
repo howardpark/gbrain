@@ -143,6 +143,7 @@ const WRITES_NO_TRUST_ROW: Readonly<Record<string, string>> = {
   remove_tag: 'a tag row', add_tag: 'a tag row', remove_link: 'a link row', add_link: 'a link row', ontology_propose: 'ontology proposals',
   memory_propose: 'proposals', memory_write: 'requires an attested person; its fact rows go through the same journal as remember',
   learned_keep: 'the learning ledger row only', learned_undo: 'reverses through the owning op (forget, loops_close, revert_version), each driven or listed here',
+  action_propose: 'the continuity ledger (task and action-intent rows)',
   log_action: 'the action ledger', policy_reserve: 'the action ledger', onboarding_off: 'the first-session suggestion record', propose_decide: 'the stored proposal decision',
   forget: 'withdraws facts through the journal, as forget_fact', delete_page: 'a soft delete through the journal', restore_page: 'a restore through the journal',
 };
