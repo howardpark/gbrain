@@ -842,8 +842,7 @@ class ProposeTakesPhase extends BaseCyclePhase {
     }
 
     const extractor = opts.extractor ?? defaultExtractor;
-    const [{ attributionRules, dateGrounding }, attributionChecks] = await Promise.all([takesPromptFlags(engine), attributionChecksEnabled(engine)]);
-    const languagePolicy = await resolveCurationLanguagePolicy(engine);
+    const [{ attributionRules, dateGrounding }, attributionChecks, languagePolicy] = await Promise.all([takesPromptFlags(engine), attributionChecksEnabled(engine), resolveCurationLanguagePolicy(engine)]);
     const promptVersion = opts.promptVersion ?? `${PROPOSE_TAKES_PROMPT_VERSION}${attributionRules ? PROPOSE_TAKES_ATTRIBUTION_PROMPT_SUFFIX : ''}`;
     const pageLimit = opts.pageLimit ?? 100;
     const skipPagesWithFence = opts.skipPagesWithFence ?? false;

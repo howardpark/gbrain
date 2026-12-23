@@ -709,8 +709,7 @@ export async function extractFactsFromTurnWithOutcome(
     getMissingConfidence(input.engine),
     input.variant ?? getExtractorVariant(input.engine),
   ]);
-  // Curation language: fact text follows the source turn's language (config dream.curation.output_language).
-  const languageDirective = await curationLanguageDirective(input.engine, cleaned);
+  const languageDirective = await curationLanguageDirective(input.engine, cleaned); // fact text follows the source turn's language (config dream.curation.output_language)
   const extractorSystem = (promptAppendix
     ? `${buildExtractorSystem(admitsLow, variant)}\n\n${promptAppendix}`
     : buildExtractorSystem(admitsLow, variant)) + languageDirective;

@@ -55,7 +55,7 @@ export async function resolveCurationLanguagePolicy(engine: ConfigReader): Promi
   try {
     const v = engine ? await engine.getConfig('dream.curation.output_language') : null;
     if (v && v.trim()) return v.trim().toLowerCase();
-  } catch {
+  } catch { // silent-read-ok: an output-language preference; an unreadable config keeps the default policy
     /* config unavailable → default */
   }
   return DEFAULT_CURATION_LANGUAGE_POLICY;
