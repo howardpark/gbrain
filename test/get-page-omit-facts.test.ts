@@ -17,7 +17,7 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { PGLiteEngine } from '../src/core/pglite-engine.ts';
-import { configureGateway } from '../src/core/ai/gateway.ts';
+import { configureGateway, resetGateway } from '../src/core/ai/gateway.ts';
 import { operations, type OperationContext } from '../src/core/operations.ts';
 import { FACTS_FENCE_BEGIN, FACTS_FENCE_END, FACTS_FENCE_OMITTED } from '../src/core/facts-fence.ts';
 import type { GBrainConfig } from '../src/core/config.ts';
@@ -54,6 +54,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
+  resetGateway();
   await disposePersistenceConsumer(engine);
   await engine.disconnect();
 }, 30_000);

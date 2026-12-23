@@ -1204,8 +1204,7 @@ async function prepareInlineOrSegmentedMutation(unbounded: BrainEngine, row: Wri
     }
     content = serializePageToMarkdown(page, tags);
   }
-  // get_page omit_facts: the stored facts fence goes back where the reader saw the placeholder.
-  if (row.operation === 'put_page' && typeof content === 'string') {
+  if (row.operation === 'put_page' && typeof content === 'string') { // get_page omit_facts: the stored facts fence goes back where the reader saw the placeholder
     content = restoreOmittedFacts(content, snapshot && !snapshot.page.deleted_at ? serializePageToMarkdown(snapshot.page, snapshot.tags) : '');
   }
   if (row.authority.remote && row.operation !== 'remember' && !row.operation.startsWith('takes_') && typeof content==='string') {

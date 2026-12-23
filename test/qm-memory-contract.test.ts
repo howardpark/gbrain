@@ -209,7 +209,8 @@ describe('QM memory-provider contract v3 (GST-1158 F1: personal tools, frozen re
       const frozenSchemas = V5_PARAM_SCHEMAS[tool.name];
       // get_page's omit_facts is served at runtime but listed in no published version (PARAMS_AFTER_V5): compare the published arguments.
       const servedKeys = Object.keys(def.inputSchema.properties as Record<string, unknown>);
-      expect(servedKeys.filter(k => !(k in tool.input_schema.properties))).toEqual((PARAMS_AFTER_V5[tool.name] ?? []).filter(k => servedKeys.includes(k)));
+      // Compared as sets: PARAMS_AFTER_V5 does not list arguments in the order the operation declares them.
+      expect(servedKeys.filter(k => !(k in tool.input_schema.properties)).sort()).toEqual((PARAMS_AFTER_V5[tool.name] ?? []).filter(k => servedKeys.includes(k)).sort());
       const properties = Object.fromEntries(Object.entries(def.inputSchema.properties as Record<string, Record<string, unknown>>)
         .filter(([k]) => !(PARAMS_AFTER_V5[tool.name] ?? []).includes(k))
         .map(([k, v]) => [k, frozenSchemas?.[k] ?? (frozen?.params[k] ? { ...v, description: frozen.params[k] } : v)]));
