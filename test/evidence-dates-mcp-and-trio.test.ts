@@ -31,6 +31,8 @@ import type { GmailThreadData } from '../src/core/google/types.ts';
 
 const OBSERVED_KNOWN_RE = /^\[observed (\d{4}-\d{2}-\d{2})\]\n/;
 const OBSERVED_UNKNOWN_RE = /^\[observed unknown\]\n/;
+/** A saved-fact row (search and query return them beside the pages) carries the fact header: observed plus its validity window. */
+const FACT_HEADER_RE = /^\[observed (?:\d{4}-\d{2}-\d{2}|unknown); valid (?:\d{4}-\d{2}-\d{2}|unknown) to (?:\d{4}-\d{2}-\d{2}|unknown)\]\n/;
 
 const op = (name: string) => {
   const found = operations.find(o => o.name === name);
@@ -178,7 +180,9 @@ describe('Wave 1 evidence dates via real MCP/retrieval routes + 3-way conditiona
       query: 'Orion conditionally approved version',
       return_unit: 'chunk',
     }) as SearchResult[];
-    expect(chunkRows.every(r => OBSERVED_KNOWN_RE.test(r.chunk_text) || OBSERVED_UNKNOWN_RE.test(r.chunk_text))).toBe(true);
+    expect(chunkRows.filter(r => r.result_type !== 'fact').length).toBeGreaterThanOrEqual(2);
+    expect(chunkRows.every(r => r.result_type === 'fact' ? FACT_HEADER_RE.test(r.chunk_text)
+      : OBSERVED_KNOWN_RE.test(r.chunk_text) || OBSERVED_UNKNOWN_RE.test(r.chunk_text))).toBe(true);
 
     const budgetedQuery = await op('query').handler(ctxOf({ remote: true }), {
       query: 'Orion conditionally approved version',
@@ -238,11 +242,13 @@ describe('Wave 1 evidence dates via real MCP/retrieval routes + 3-way conditiona
 
   test('search reuses selectLongPages preflight date metadata with zero extra pages queries', async () => {
     const sqls: string[] = [];
-    const orig = engine.executeRaw.bind(engine);
-    (engine as unknown as { executeRaw: typeof orig }).executeRaw = async (sql, params, opts) => {
+    // Called on its receiver: the facts arm reads inside a transaction, whose engine inherits this wrapper, and a
+    // call bound to the outer engine would wait for the transaction it runs in.
+    const orig = engine.executeRaw;
+    (engine as unknown as { executeRaw: typeof orig }).executeRaw = async function (this: PGLiteEngine, sql, params, opts) {
       sqls.push(String(sql));
-      return orig(sql, params, opts);
-    };
+      return orig.call(this, sql, params, opts);
+    } as typeof orig;
     try {
       const rows = await op('search').handler(ctxOf({ remote: true }), {
         query: 'Orion conditionally approved version',
