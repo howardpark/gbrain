@@ -428,6 +428,10 @@ export const OPERATION_MANIFEST: OperationMeta[] = [
         "description": "Also return every line-grammar finding for the page.",
         "fullSurfaceOnly": true
       },
+      "omit_facts": {
+        "type": "boolean",
+        "description": "Replace the facts table with a placeholder that put_page restores."
+      },
       "source_id": {
         "type": "string",
         "description": "One source, or '__all__'."
