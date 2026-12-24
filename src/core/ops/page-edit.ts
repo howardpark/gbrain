@@ -13,7 +13,7 @@ const edit_page: Operation = {
   name: 'edit_page',
   idempotent: true,
   outputRedaction: { exempt: "the diff is the caller's own authorized view of the page it just edited (the get_page boundary), secret-redacted when created because the receipt retains it" },
-  description: 'Partial edit: prefer this over put_page for small changes. Pass edits (each old_text matches exactly once, all or none) or section. expected_revision: from get_page. Stale: revision_conflict.',
+  description: 'Partial edit: prefer this over put_page for small changes. Pass edits (each old_text matches exactly once, all or none) or section. expected_revision: from get_page. Stale: revision_conflict. Before editing, read the smallest part that shows the text to change: get_page with section or grep. Same page rules as put_page: under 20 KB, Current state rewritten in place, [[slug]] ([GitHub](…)) links, no ~ ranges.',
   params: {
     slug: { type: 'string', description: 'Page slug.', required: true },
     expected_revision: { type: 'string', required: true, description: 'From get_page.' },
