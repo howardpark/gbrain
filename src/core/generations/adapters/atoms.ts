@@ -263,7 +263,7 @@ export const atomGenerationAdapter: GenerationAdapter<AtomGenerationContext> = {
     ));
   },
   retireItems: (tx, key, itemKeys, retiredBy) => retireDerivedPagesInTransaction(tx, key.sourceId, itemKeys, retiredBy),
-  restoreItem: (tx, key, itemKey, preimage) => importPageItem(tx, key.sourceId, itemKey, preimageMarkdown(preimage)),
+  restoreItem: (tx, key, itemKey, preimage) => importPageItem(tx, key.sourceId, itemKey, preimageMarkdown(preimage), { keepTier: true }),
   preimageIdentity,
 };
 
