@@ -390,6 +390,9 @@ describe('search timeout fallbacks (GST-7032)', () => {
   describe('3. search with search.mcp_keyword_only = true on 57014 (ops/search.ts)', () => {
     test('mcp_keyword_only degrades cleanly on 57014 statement timeout and skipped_after_timeout across MCP and CLI', async () => {
       await engine.setConfig('search.mcp_keyword_only', 'true');
+      // The facts arm and the exact-scan widen would add rows; this test is about the keyword arm degrading to an empty result.
+      await engine.setConfig('search.search_facts_arm', 'false');
+      await engine.setConfig('search.exact_widen', 'false');
       let seenOpts: SearchOpts | undefined;
       const timeoutEngine = overlayEngine(engine, {
         searchKeyword: async (_q: string, opts?: SearchOpts) => {

@@ -492,7 +492,9 @@ for (const kind of testBackends()) {
 
       // Post-cutoff slot-end transition: unbounded positive control drops 'Director of Ops' via applySlotEnds, while until=CUTOFF keeps it.
       const unboundedSlotCtx = searchCtx(engine, false);
-      await searchOp.handler(unboundedSlotCtx, { query: 'Alice Example role' });
+      // With search's facts arm on, the facts come back as result rows; this reads the saved_facts block, so the arm is off.
+      await engine.setConfig('search.search_facts_arm', 'false');
+      try { await searchOp.handler(unboundedSlotCtx, { query: 'Alice Example role' }); } finally { await engine.setConfig('search.search_facts_arm', 'true'); }
       const unboundedSlotFacts = ((unboundedSlotCtx.captured.retrieval ?? {}) as { saved_facts?: Array<{ fact: string }> }).saved_facts ?? [];
       expect(unboundedSlotFacts.some(f => f.fact.includes('Chief Operating Officer'))).toBe(true);
       expect(unboundedSlotFacts.some(f => f.fact.includes('Director of Ops'))).toBe(false);
