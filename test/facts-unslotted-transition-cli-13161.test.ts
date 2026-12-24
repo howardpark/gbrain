@@ -114,6 +114,8 @@ for (const backend of testBackends()) {
       if (backend === 'postgres') postgres = await isolatedPersistencePostgres(requirePostgresTestDatabase());
       await gbrain(['init', ...(postgres ? ['--url', postgres.databaseUrl] : ['--pglite']), '--no-embedding', '--non-interactive', '--chat-model', 'litellm:stand-in']);
       await gbrain(['config', 'set', 'facts.extraction_model', 'litellm:stand-in']);
+      // With search's facts arm on, a matched fact comes back as a result row; this reads the "Saved facts" block, so the arm is off.
+      await gbrain(['config', 'set', 'search.search_facts_arm', 'false']);
       await gbrain(['put', PERSON], '---\ntitle: Alice Example\ntype: person\n---\n# Alice Example\n');
       await gbrain(['put', COLLEAGUE], '---\ntitle: Dana Example\ntype: person\n---\n# Dana Example\n');
       await gbrain(['put', COMPANY], '---\ntitle: Acme Example\ntype: company\n---\n# Acme Example\n');

@@ -98,6 +98,8 @@ for (const kind of testBackends()) describe(`saved facts in Indic scripts #13236
     }
     const [col] = await engine.executeRaw<{ dims: number }>(`SELECT a.atttypmod AS dims FROM pg_attribute a WHERE a.attrelid = to_regclass('facts') AND a.attname = 'embedding'`);
     dims = Number(col!.dims);
+    // With search's facts arm on, a matched fact comes back as a result row; this reads the saved_facts block, so the arm is off.
+    await engine.setConfig('search.search_facts_arm', 'false');
     gateway(true);
     for (const [fact] of [...Object.values(SHOP), ...Object.values(OTHERS)]) await save(fact);
     await save('कार्यालय मुंबई में है।');
