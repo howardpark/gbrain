@@ -5,7 +5,7 @@
 <!-- Regenerate: bun run build:cli-reference (or bun run regen:all) -->
 <!-- Freshness-guarded by bun run check:cli-reference (scripts/ci-doc-checks.sh and bun run verify). -->
 
-Contracted CLI surface generated from [`docs/contracts/public-surface.json`](contracts/public-surface.json): **282 commands**, **811 flags**, **4 `--json` fields**, **604 config keys**, and **1059 registered error exit codes** (see [stability policy](STABILITY.md#what-stays-the-same-on-stable)).
+Contracted CLI surface generated from [`docs/contracts/public-surface.json`](contracts/public-surface.json): **282 commands**, **812 flags**, **4 `--json` fields**, **608 config keys**, and **1059 registered error exit codes** (see [stability policy](STABILITY.md#what-stays-the-same-on-stable)).
 
 Run `gbrain <command> --help` for full usage, subcommands, and examples. For MCP tools, see [MCP tool reference](mcp/TOOL_REFERENCE.md) (starter surface) and [MCP tool catalog](TOOL_CATALOG.md) (full MCP catalog).
 
@@ -145,7 +145,7 @@ Flags listed below are the contracted flags tracked in `public-surface.json` (op
 
 | Command | Flags | Summary |
 | --- | --- | --- |
-| `gbrain get` | `--around-chunk-id`, `--as-of`, `--body`, `--bytes`, `--content-only`, `--context`, `--context-lines`, `--cursor`, `--fuzzy`, `--grammar-diagnostics`, `--grep`, `--include-content`, `--include-deleted`, `--include-quarantined`, `--include-timeline-entries`, `--known-as-of`, `--lines`, `--max-bytes`, `--min-trust`, `--outline-from`, `--section`, `--slug`, `--source-id`, `--view` | Read a page; `section`/`grep` reads one part. |
+| `gbrain get` | `--around-chunk-id`, `--as-of`, `--body`, `--bytes`, `--content-only`, `--context`, `--context-lines`, `--cursor`, `--fuzzy`, `--grammar-diagnostics`, `--grep`, `--include-content`, `--include-deleted`, `--include-quarantined`, `--include-timeline-entries`, `--known-as-of`, `--lines`, `--max-bytes`, `--min-trust`, `--omit-facts`, `--outline-from`, `--section`, `--slug`, `--source-id`, `--view` | Read a page; `section`/`grep` reads one part. |
 | `gbrain get_links` | `--all`, `--all-sources`, `--as-of`, `--cursor`, `--during`, `--limit`, `--link-type`, `--slug`, `--source-id`, `--status` | Alias for `gbrain links`. List a page's outgoing links (typed edges to other pages). |
 | `gbrain git` | — | Subcommands: commit-push — Commit + push only those paths in a shared checkout (lock, in-memory merge, no rebase/stash); --pull, --push-only |
 | `gbrain google` | — | Subcommands: setup, connect, status, disconnect. |
@@ -428,7 +428,7 @@ Flags listed below are the contracted flags tracked in `public-surface.json` (op
 
 ## Config key namespaces
 
-All 604 contracted configuration keys grouped by namespace (read/write via `gbrain config get <key>` and `gbrain config set <key> <value>`; full list in [`docs/contracts/public-surface.json`](contracts/public-surface.json)).
+All 608 contracted configuration keys grouped by namespace (read/write via `gbrain config get <key>` and `gbrain config set <key> <value>`; full list in [`docs/contracts/public-surface.json`](contracts/public-surface.json)).
 
 | Namespace | Keys |
 | --- | ---: |
@@ -450,7 +450,7 @@ All 604 contracted configuration keys grouped by namespace (read/write via `gbra
 | `dedupe.*` | 3 |
 | `derive.*` | 1 |
 | `doctor.*` | 4 |
-| `dream.*` | 40 |
+| `dream.*` | 41 |
 | `embed.*` | 6 |
 | `emotional_weight.*` | 2 |
 | `entity.*` | 4 |
@@ -499,7 +499,7 @@ All 604 contracted configuration keys grouped by namespace (read/write via `gbra
 | `recall.*` | 3 |
 | `rules.*` | 1 |
 | `schema.*` | 1 |
-| `search.*` | 99 |
+| `search.*` | 102 |
 | `secrets.*` | 2 |
 | `self_upgrade.*` | 11 |
 | `serve.*` | 2 |

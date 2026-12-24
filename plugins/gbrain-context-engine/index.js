@@ -7685,6 +7685,9 @@ var init_config = __esm(() => {
     "search.evidence_tail_trim",
     "search.entity_anchoring",
     "search.query_facts_arm",
+    "search.facts_arm_displace",
+    "search.search_facts_arm",
+    "search.exact_widen",
     "search.saved_facts_supersede",
     "search.temporal_fact_reserve",
     "search.query_facts_block",
@@ -7768,6 +7771,7 @@ var init_config = __esm(() => {
     "learning.note.push",
     "brain.audience",
     "conversation_parser.llm_fallback_enabled",
+    "dream.curation.output_language",
     "dream.synthesize.session_corpus_dir",
     "dream.synthesize.conversation_pages",
     "dream.synthesize.since",
@@ -21060,6 +21064,20 @@ var init_retry_matcher = __esm(() => {
   ]);
 });
 
+// src/core/fts-language.ts
+var CJK_CLASS, FTS_INPUT_FUNCTION_SQL, FTS_CJK_BOUNDARY_REGEX;
+var init_fts_language = __esm(() => {
+  init_cjk();
+  init_derived_state_maintainers();
+  CJK_CLASS = `[${CJK_SLUG_CHARS}]`;
+  FTS_INPUT_FUNCTION_SQL = `CREATE OR REPLACE FUNCTION gbrain_fts_input(t text) RETURNS text
+  LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT regexp_replace(regexp_replace(t, '(${CJK_CLASS})([A-Za-z0-9])', '\\1 \\2', 'g'), '([A-Za-z0-9])(${CJK_CLASS})', '\\1 \\2', 'g')
+$fn$;`;
+  FTS_CJK_BOUNDARY_REGEX = `${CJK_CLASS}[A-Za-z0-9]|[A-Za-z0-9]${CJK_CLASS}`;
+});
+
 // src/core/search/exact-scan.ts
 var init_exact_scan = __esm(() => {
   init_quarantine();
@@ -21069,6 +21087,7 @@ var init_exact_scan = __esm(() => {
   init_sql_ranking();
   init_retry_matcher();
   init_safe_chunks();
+  init_fts_language();
 });
 // src/core/search/read-policy-sql.ts
 function pageReadFilter(alias, scope, params, live = false) {
@@ -21646,20 +21665,6 @@ var init_limits2 = __esm(() => {
   released AS (UPDATE persistence_counters c SET intent_bytes=c.intent_bytes-LEAST(d.bytes,c.intent_bytes),
       outstanding_count=c.outstanding_count-LEAST(d.n,c.outstanding_count)
     FROM released_keys d JOIN released_locked l ON l.key=d.key WHERE c.key=d.key RETURNING c.key)`;
-});
-
-// src/core/fts-language.ts
-var CJK_CLASS, FTS_INPUT_FUNCTION_SQL, FTS_CJK_BOUNDARY_REGEX;
-var init_fts_language = __esm(() => {
-  init_cjk();
-  init_derived_state_maintainers();
-  CJK_CLASS = `[${CJK_SLUG_CHARS}]`;
-  FTS_INPUT_FUNCTION_SQL = `CREATE OR REPLACE FUNCTION gbrain_fts_input(t text) RETURNS text
-  LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE SET search_path = pg_catalog, pg_temp
-AS $fn$
-  SELECT regexp_replace(regexp_replace(t, '(${CJK_CLASS})([A-Za-z0-9])', '\\1 \\2', 'g'), '([A-Za-z0-9])(${CJK_CLASS})', '\\1 \\2', 'g')
-$fn$;`;
-  FTS_CJK_BOUNDARY_REGEX = `${CJK_CLASS}[A-Za-z0-9]|[A-Za-z0-9]${CJK_CLASS}`;
 });
 
 // src/core/engine-sql/page-body.ts
