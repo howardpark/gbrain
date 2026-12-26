@@ -35,6 +35,7 @@ import { chronicleEventAdapter } from '../src/core/generations/adapters/chronicl
 import { serializeMarkdown } from '../src/core/markdown.ts';
 import { markdownItem } from '../src/core/generations/adapters/page.ts';
 import { publishExtractedFacts } from '../src/core/generations/adapters/extracted-facts.ts';
+import { derivedWriteTrust } from '../src/core/trust/taint.ts';
 import { managedAtomSession, publishManagedAtomGeneration, readAtomOrigin } from '../src/core/persistence/atom-maintenance.ts';
 import { maintenanceTransaction } from '../src/core/persistence/attribution.ts';
 import { maintenancePreflight } from '../src/core/persistence/prepared-maintenance.ts';
@@ -174,7 +175,7 @@ for (const backend of backends) {
         await engine.executeRaw('UPDATE persistence_brain SET enabled=false WHERE singleton=1');
         const efInput = { pin: 'ef-pin-v1', size: 100 };
         await publishExtractedFacts(engine, {
-          sourceId: 'default', slug: 'notes/live-page', writer: 'conversation', coverage: 'whole_body', input: efInput,
+          sourceId: 'default', slug: 'notes/live-page', writer: 'conversation', coverage: 'whole_body', trust: derivedWriteTrust({ channel: 'derive:extracted_facts', inputs: [] }), input: efInput,
           facts: [
             { fact: 'Fact alpha from live page', visibility: 'world' },
             { fact: 'Fact beta from live page', visibility: 'world' },
@@ -183,7 +184,7 @@ for (const backend of backends) {
           ],
         });
         const efHeld = await publishExtractedFacts(engine, {
-          sourceId: 'default', slug: 'notes/live-page', writer: 'conversation', coverage: 'whole_body', input: { pin: 'ef-pin-v2', size: 100 },
+          sourceId: 'default', slug: 'notes/live-page', writer: 'conversation', coverage: 'whole_body', trust: derivedWriteTrust({ channel: 'derive:extracted_facts', inputs: [] }), input: { pin: 'ef-pin-v2', size: 100 },
           facts: [{ fact: 'Fact epsilon kept after shrink', visibility: 'world' }],
         });
         expect(efHeld.state).toBe('held');
@@ -225,7 +226,7 @@ for (const backend of backends) {
 
         // p3/specialist-batched#3: unmanaged partial extracted_facts release-held keeps prior live facts unexpired
         await publishExtractedFacts(engine, {
-          sourceId: 'default', slug: 'notes/live-page', writer: 'conversation', coverage: 'whole_body', input: { pin: 'ef-pin-v3', size: 100 },
+          sourceId: 'default', slug: 'notes/live-page', writer: 'conversation', coverage: 'whole_body', trust: derivedWriteTrust({ channel: 'derive:extracted_facts', inputs: [] }), input: { pin: 'ef-pin-v3', size: 100 },
           facts: [
             { fact: 'Fact one live baseline', visibility: 'world' },
             { fact: 'Fact two live baseline', visibility: 'world' },
@@ -234,7 +235,7 @@ for (const backend of backends) {
           ],
         });
         const efPartialHeld = await publishExtractedFacts(engine, {
-          sourceId: 'default', slug: 'notes/live-page', writer: 'conversation', coverage: 'whole_body', input: { pin: 'ef-pin-v4', size: 100 },
+          sourceId: 'default', slug: 'notes/live-page', writer: 'conversation', coverage: 'whole_body', trust: derivedWriteTrust({ channel: 'derive:extracted_facts', inputs: [] }), input: { pin: 'ef-pin-v4', size: 100 },
           facts: [{ fact: 'Fact five appended partial', visibility: 'world' }],
         });
         expect(efPartialHeld.state).toBe('held');

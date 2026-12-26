@@ -133,7 +133,7 @@ async function rewritePage(engine: BrainEngine, page: Candidate, snapshot: NonNu
   // rewrite lands only on that revision.
   const author = await verifiedContentAuthor(engine, page.id, snapshot.revision);
   if (!managed) {
-    await importFromContent(engine, page.slug, markdown, { sourceId: page.source_id, noEmbed: true, forceRechunk: true, preserveGateMarkers: true, content_author: author,
+    await importFromContent(engine, page.slug, markdown, { sourceId: page.source_id, noEmbed: true, forceRechunk: true, preserveGateMarkers: true, keepTier: true, content_author: author,
       expectedBaseRevision: snapshot.revision });
     return;
   }

@@ -10,6 +10,7 @@ import { MANAGED_LINK_SOURCES } from '../links-fence.ts';
 import { stripCodeBlocks } from '../markdown-code.ts';
 import { parseMarkdown } from '../markdown.ts';
 import { maintenanceTransaction } from '../persistence/attribution.ts';
+import { withTrustKeep } from '../persistence/context.ts';
 import { derivationPrivateSql, privatePagesFilterFragment, withoutCallerAccess } from '../search/private-visibility.ts';
 
 export interface ConversionPage {
@@ -147,7 +148,7 @@ export async function replacePage<Reason extends string>(engine: BrainEngine, { 
     if (!row) return 'page_changed';
     const reason = await store(tx, readPage(row));
     if (reason) throw new PageKept(reason);
-    if (!await tx.softDeletePage(slug, { sourceId: source_id })) throw new Error(`[unify-types] ${source_id}:${slug} was not deleted; its replacement was rolled back`);
+    if (!await withTrustKeep(tx, ['pages'], () => tx.softDeletePage(slug, { sourceId: source_id }))) throw new Error(`[unify-types] ${source_id}:${slug} was not deleted; its replacement was rolled back`);
     return null;
   }).catch((error: unknown) => {
     rethrowCapabilityRefusal(error);

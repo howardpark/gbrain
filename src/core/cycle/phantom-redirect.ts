@@ -70,6 +70,7 @@ import { nativeFileTarget } from '../persistence/native-file-target.ts';
 import { fileBodyMatchesStored, fileDatabaseDriftToken, mirrorFileBody, readStoredBody, replaceStoredBody, replaceableFile, type StoredBody } from '../facts/file-body-guard.ts';
 import { recordRenameAlias } from '../page-state/rename-alias.ts';
 import { maintenanceTransaction } from '../persistence/attribution.ts';
+import { withTrustKeep } from '../persistence/context.ts';
 import { managedPersistenceEnabled } from '../persistence/ownership.ts';
 import { ItemRun } from '../item-failure.ts';
 import { rotationAfter, saveRotation } from '../repair/rotation.ts';
@@ -456,7 +457,7 @@ async function commitPhantomRedirectTx(
       await tx.executeRaw(MOVE_WITHDRAWAL_SUBJECT_SQL, [sourceId, page.slug, canonical]);
       const migrated = await movePhantomFacts(tx, sourceId, page.slug, canonical, plan.renumber, page.id, canonicalPage.id);
       await mergePhantomLinks(tx, page.id, canonicalPage.id);
-      await tx.softDeletePage(page.slug, { sourceId });
+      await withTrustKeep(tx, ['pages'], () => tx.softDeletePage(page.slug, { sourceId }));
       await recordPhantomRedirectTombstone(tx, page.id, sourceId, page.slug);
       await recordRenameAlias(tx, sourceId, page.slug, canonical);
 
