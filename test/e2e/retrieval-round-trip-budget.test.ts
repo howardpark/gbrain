@@ -31,8 +31,10 @@ const CLI = join(import.meta.dir, '../../src/cli.ts');
  * runs the one long-page size preflight that buys section delivery: selectLongPages' `SELECT p.id,
  * char_length(...) AS chars, octet_length(...) AS bytes FROM pages p WHERE p.id = ANY($1)` (search/evidence-delivery.ts).
  * Search hits carry no page size, so it cannot be skipped without one.
+ * search 66 -> 72 (#7743): `search.search_facts_arm` defaults on, so `search` runs the facts arm `query` runs.
+ * The 6 round trips buy saved facts as result rows; with the key off the same search measures 66.
  */
-const BUDGET: Record<string, number> = { search: 66, get: 19, recall: 38 };
+const BUDGET: Record<string, number> = { search: 72, get: 19, recall: 38 };
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 let home = '';

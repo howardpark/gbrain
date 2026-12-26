@@ -171,7 +171,9 @@ describe('ops on PGLite', () => {
       expect(by('notes/walrus-undated').chunk_text.split('\n')[0]).toBe('[observed unknown]');
       expect(lastMeta!.delivery.date_header).toBe(true);
       expect(lastMeta!.delivery.budget_used).toBeLessThanOrEqual(lastMeta!.delivery.budget_tokens);
-      const auto = await op('search').handler(ctxOf(), { query: 'walrus' }) as SearchResult[];
+      // Saved-fact rows from search's facts arm carry no observed date, so this page-row check runs with the arm off.
+      await engine.setConfig('search.search_facts_arm', 'false');
+      const auto = await op('search').handler(ctxOf(), { query: 'walrus' }).finally(() => engine.setConfig('search.search_facts_arm', 'true')) as SearchResult[];
       expect(auto.every(r => HEADER_LINE.test(r.chunk_text))).toBe(true);
       const recall = await op('recall').handler(ctxOf(), { entity: 'notes/walrus-dated' }) as Record<string, any>;
       expect(recall.facts[0].date_header).toBe('[observed unknown; valid 2026-03-01 to unknown]');

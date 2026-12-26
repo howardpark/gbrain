@@ -63,11 +63,11 @@ parityTest('exact held-snippet reads preserve key positions and rescan chunks in
   const rescanned = await engine.listExactRescanChunks([b, a, b], { excludePrivate: false });
   expect(snippets).toEqual([{ i: 1, chunk_text: 'needle two' }, { i: 2, chunk_text: 'needle one' }]);
   expect(rescanned).toEqual([
-    { page_id: a, chunk_index: 0, chunk_source: 'compiled_truth', chunk_text: 'needle one' },
-    { page_id: a, chunk_index: 1, chunk_source: 'compiled_truth', chunk_text: 'ordinary' },
-    { page_id: b, chunk_index: 0, chunk_source: 'compiled_truth', chunk_text: 'needle two' },
+    { page_id: a, chunk_id: expect.any(Number), chunk_index: 0, chunk_source: 'compiled_truth', chunk_text: 'needle one' },
+    { page_id: a, chunk_id: expect.any(Number), chunk_index: 1, chunk_source: 'compiled_truth', chunk_text: 'ordinary' },
+    { page_id: b, chunk_id: expect.any(Number), chunk_index: 0, chunk_source: 'compiled_truth', chunk_text: 'needle two' },
   ]);
-  return { snippets, rescanned: rescanned.map(({ page_id: _pageId, ...row }) => row) };
+  return { snippets, rescanned: rescanned.map(({ page_id: _pageId, chunk_id: _chunkId, ...row }) => row) };
 });
 
 parityTest('exact held-snippet reads apply the caller page policy under excludePrivate', {
@@ -88,9 +88,9 @@ parityTest('exact held-snippet reads apply the caller page policy under excludeP
   expect(granted).toEqual({
     snippets: [{ i: 1, chunk_text: 'private needle' }, { i: 2, chunk_text: 'reader needle' }],
     rescanned: [
-      { page_id: ids[0], chunk_index: 0, chunk_source: 'compiled_truth', chunk_text: 'private needle' },
-      { page_id: ids[1], chunk_index: 0, chunk_source: 'compiled_truth', chunk_text: 'reader needle' },
+      { page_id: ids[0], chunk_id: expect.any(Number), chunk_index: 0, chunk_source: 'compiled_truth', chunk_text: 'private needle' },
+      { page_id: ids[1], chunk_id: expect.any(Number), chunk_index: 0, chunk_source: 'compiled_truth', chunk_text: 'reader needle' },
     ],
   });
-  return { hidden, hiddenRescan, granted: { ...granted, rescanned: granted.rescanned.map(({ page_id: _pageId, ...row }) => row) } };
+  return { hidden, hiddenRescan, granted: { ...granted, rescanned: granted.rescanned.map(({ page_id: _pageId, chunk_id: _chunkId, ...row }) => row) } };
 });

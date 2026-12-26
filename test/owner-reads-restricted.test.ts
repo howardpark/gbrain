@@ -162,8 +162,9 @@ for (const kind of testBackends()) {
         const facts = KEYS.filter(k => { const [o, d] = k.split('.') as [Origin, string | undefined]; return d === 'fact' && derivedOf.includes(o); });
         const out: Record<string, string[]> = {};
         for (const [label, op] of READS) {
-          // Search finds a remembered fact through its entity page's indexed facts fence on the repo-less brain; the git fixture never re-syncs that page.
-          const withFacts = op === 'query' || label === 'facts question' || (op === 'search' && store === 'database');
+          // search and query run the facts arm (search.search_facts_arm, default on). A match:"keyword" page does not: it finds a
+          // remembered fact only through its entity page's indexed facts fence on the repo-less brain; the git fixture never re-syncs that page.
+          const withFacts = op === 'query' || label === 'facts question' || label === 'search' || (label === 'search keyword' && store === 'database');
           out[label] = op === 'recall' && label !== 'facts question' ? facts : withFacts ? KEYS.filter(k => pages.includes(k) || facts.includes(k)) : pages;
         }
         out['facts entity'] = facts;

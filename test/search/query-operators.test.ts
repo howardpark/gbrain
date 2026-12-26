@@ -570,6 +570,8 @@ describe('live PGLite websearch_to_tsquery parity + hybrid/search/query/recall i
   });
 
   test('hybrid search embeds cleanQuery ("auth", never "auth -oauth") and vetoes highest-cosine OAuth doc', async () => {
+    // The control reads the page rows alone: a strong fact match taking a page row (search.facts_arm_displace) is not what it checks.
+    await engine.setConfig('search.facts_arm_displace', 'false');
     const embeddedTexts: string[] = [];
     const availSpy = spyOn(gateway, 'isAvailable').mockImplementation((cap: string) => cap === 'embedding');
     const embedSpy = spyOn(gateway, 'embedQuery').mockImplementation(async (text: string) => {
@@ -612,6 +614,7 @@ describe('live PGLite websearch_to_tsquery parity + hybrid/search/query/recall i
     } finally {
       availSpy.mockRestore();
       embedSpy.mockRestore();
+      await engine.setConfig('search.facts_arm_displace', 'true');
     }
   });
 
