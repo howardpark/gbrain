@@ -261,16 +261,16 @@ const DYNAMIC_TOOL_DESCRIPTIONS: Readonly<Record<string, (c: CallableToolPredica
     if (c('edit_page')) peers.push('Edits: edit_page');
     if (c('append_page')) peers.push(peers.length ? 'appends: append_page' : 'Appends: append_page');
     if (c('put_pages')) peers.push('>3: put_pages');
-    return head + ' Keep a request_id UUID; retry with identical arguments. Remote callers: existing-page [[links]] become mentions; typed links are skipped (stdio `gbrain serve` sweeps later, `gbrain serve --http` does not self-sweep).' + (peers.length ? ' ' + peers.join('; ') + '.' : '');
+    return (head + ' Keep a request_id UUID; retry with identical arguments. Remote callers: existing-page [[links]] become mentions; typed links are skipped (stdio `gbrain serve` sweeps later, `gbrain serve --http` does not self-sweep).' + (peers.length ? ' ' + peers.join('; ') + '.' : '')) + (c('get_page') ? ' A get_page omit_facts placeholder is restored.' : '') + (c('add_timeline_entry') ? ' Page rules: keep a page under 20 KB; rewrite Current state in place and add dated happenings with add_timeline_entry; link as [[slug]] followed by its GitHub mirror link in parentheses; write ranges with a dash or "to", never ~; never rename or move a page by hand (renames have their own tool).' : '') + ' A page with type: redirect is a stub; write to its redirect_to page.';
   },
   edit_page: c =>
-    `${c('put_page') ? 'Partial edit: prefer this over put_page for small changes.' : 'Partial edit for small changes.'} Pass edits (each old_text matches exactly once, all or none) or section.${c('get_page') ? ' expected_revision: from get_page.' : ''} Stale: revision_conflict.`,
+    (`${c('put_page') ? 'Partial edit: prefer this over put_page for small changes.' : 'Partial edit for small changes.'} Pass edits (each old_text matches exactly once, all or none) or section.${c('get_page') ? ' expected_revision: from get_page.' : ''} Stale: revision_conflict.`) + (c('get_page') ? ' Before editing, read the smallest part that shows the text to change: get_page with section or grep.' : '') + (c('put_page') ? ' Same page rules as put_page: under 20 KB, Current state rewritten in place, [[slug]] ([GitHub](…)) links, no ~ ranges.' : ''),
   fetch: c =>
     "Fetch the full text of one search result by its opaque, source-qualified `id` (OpenAI deep-research contract: the search/fetch pair). Pass the id unchanged; it does not grant access. Legacy slug ids work only when unambiguous within your current read scope. Returns { id, title, text, url, metadata } — `text` is the page's canonical markdown; a page over 256 KB returns the window around the searched chunk instead, with metadata.total_bytes and metadata.next_id (fetch it to read on)." +
     (c('get_page') ? ' For fuzzy slugs, soft-delete recovery, or lossless edit round-trips, use get_page.' : ''),
   add_timeline_entry: c =>
-    'Append a dated timeline entry (replays no-op; Timeline section needs no call).' +
-    (c('edit_page') ? ' To change or remove, edit its bullet via edit_page with expected_revision.' : ''),
+    ('Append a dated timeline entry (replays no-op; Timeline section needs no call).' +
+    (c('edit_page') ? ' To change or remove, edit its bullet via edit_page with expected_revision.' : '')) + ' Use it for anything dated: Current state is rewritten in place, never appended to.',
   find_conflicts: c =>
     'Zero-LLM conflict view of one entity: attributes where notes or facts give 2+ values, newest first with page#paragraph or fact citations. Call before stating a disputed fact.' +
     (c('find_contradictions') ? ' Paid judge: find_contradictions.' : ''),
