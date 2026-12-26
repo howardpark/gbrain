@@ -486,12 +486,16 @@ export const FACT_LIST_COLUMNS = 'id, source_id, entity_slug, fact, kind, visibi
  *   index order as a candidate for its low startup cost, where OFFSET 0 leaves only the cheapest read of the whole window;
  * - the policy as a CASE counts as keeping half the facts, so that candidate is priced for the outer LIMIT. A policy that
  *   is NULL still keeps the fact out.
+ *
+ * The duplicate check ranks through it too (#14121): `from` joins what `at` needs,
+ * and `newerTiesFirst` breaks an equal `at` by `created_at` before `id`.
  */
-function readableFactsInOrder(q: { select: SqlFragment; own: SqlFragment; policy: SqlFragment; at: SqlFragment; newestFirst: boolean; page: SqlFragment }): SqlFragment {
-  const order = q.newestFirst ? trustedSql('listed_at DESC, id DESC') : trustedSql('listed_at ASC, id ASC');
+function readableFactsInOrder(q: { select: SqlFragment; own: SqlFragment; policy: SqlFragment; at: SqlFragment; newestFirst: boolean; page: SqlFragment; from?: SqlFragment; newerTiesFirst?: boolean }): SqlFragment {
+  const order = q.newerTiesFirst ? trustedSql('listed_at DESC, created_at DESC, id DESC')
+    : q.newestFirst ? trustedSql('listed_at DESC, id DESC') : trustedSql('listed_at ASC, id ASC');
   return sqlFragment`
       SELECT ${q.select} FROM (
-        SELECT facts.*, ${q.at} AS listed_at FROM facts
+        SELECT facts.*, ${q.at} AS listed_at FROM ${q.from ?? trustedSql('facts')}
         WHERE ${q.own}
         ORDER BY ${order} LIMIT 9223372036854775807
       ) facts
@@ -658,40 +662,30 @@ export async function findCandidateDuplicates(
     // Validity-lapsed rows are not dedup candidates: a re-stated fact after
     // its valid_until lapses re-inserts fresh (WP5 read-time TTL honesty).
     if (opts?.arm === 'keyword') return findKeywordCandidates(exec, source_id, entitySlug, factText, k, opts);
-    if (opts?.embedding) {
-      if (!opts.embeddingModel) return [];
-      const lit = toPgVectorLiteral(opts.embedding);
-      const rows = (await exec.run<FactRowSqlShape>(sqlFragment`
-        WITH candidates AS MATERIALIZED (
-          SELECT * FROM facts
-          WHERE source_id = ${source_id}
-            AND entity_slug = ${entitySlug}
-            AND expired_at IS NULL
-            AND (valid_until IS NULL OR valid_until > now())
-            AND ${trustedSql(projectionEligibleSql('facts', 'facts', undefined))}
-            AND embedding IS NOT NULL
-            AND embedding_model=${opts.embeddingModel} AND embedded_text_hash=md5(fact)
-            AND vector_dims(embedding)=${opts.embedding.length}
-            AND source != ALL(${AUDIT_ROW_SOURCES}::text[])
-            ${speaker}${members}
-        )
-        SELECT * FROM candidates
-        ORDER BY embedding <=> ${trustedSql(vectorLiteralSql(lit, '::vector'))}
-        LIMIT ${k}
-      `)).rows;
-      return rows.map(rowToFact);
-    }
-    const rows = (await exec.run<FactRowSqlShape>(sqlFragment`
-      SELECT * FROM facts
-      WHERE source_id = ${source_id}
+    const own = sqlFragment`source_id = ${source_id}
         AND entity_slug = ${entitySlug}
         AND expired_at IS NULL
         AND (valid_until IS NULL OR valid_until > now())
-        AND ${trustedSql(projectionEligibleSql('facts', 'facts', undefined))}
-        ${speaker}${members}
-      ORDER BY created_at DESC, id DESC
-      LIMIT ${k}
-    `)).rows;
+        ${speaker}${members}`;
+    // #14121: rank on the fact's own columns, then apply the read policy in that order until k pass.
+    const ranked = { select: sqlFragment`*`, policy: sqlFragment`AND ${trustedSql(projectionEligibleSql('facts', 'facts', undefined))}`, page: sqlFragment`LIMIT ${k}` };
+    if (opts?.embedding) {
+      if (!opts.embeddingModel) return [];
+      const lit = toPgVectorLiteral(opts.embedding);
+      const rows = (await exec.run<FactRowSqlShape>(readableFactsInOrder({
+        ...ranked,
+        own: sqlFragment`${own}
+          AND embedding IS NOT NULL
+          AND embedding_model=${opts.embeddingModel} AND embedded_text_hash=md5(fact)
+          AND vector_dims(embedding)=${opts.embedding.length}
+          AND source != ALL(${AUDIT_ROW_SOURCES}::text[])`,
+        // `+ 0` keeps the ranking exact: the approximate vector index cannot serve this order.
+        at: sqlFragment`(embedding <=> ${trustedSql(vectorLiteralSql(lit, '::vector'))}) + 0`,
+        newestFirst: false,
+      }))).rows;
+      return rows.map(rowToFact);
+    }
+    const rows = (await exec.run<FactRowSqlShape>(readableFactsInOrder({ ...ranked, own, at: sqlFragment`created_at`, newestFirst: true }))).rows;
     return rows.map(rowToFact);
   }
 
@@ -711,28 +705,28 @@ async function findKeywordCandidates(
 ): Promise<FactRow[]> {
   if (opts.embedding && !opts.embeddingModel) return [];
   const speaker = opts.attributedTo
-    ? sqlFragment`AND (f.attributed_to IS NULL OR f.attributed_to = ${opts.attributedTo})`
+    ? sqlFragment`AND (attributed_to IS NULL OR attributed_to = ${opts.attributedTo})`
     : sqlFragment``;
   const lang = getFtsLanguage();
   const comparable = opts.embedding
     ? sqlFragment`AND embedding IS NOT NULL AND embedding_model=${opts.embeddingModel} AND embedded_text_hash=md5(fact)
           AND vector_dims(embedding)=${opts.embedding.length}`
     : sqlFragment``;
-  const rows = (await exec.run<FactRowSqlShape>(sqlFragment`
-      WITH q AS (SELECT NULLIF(replace(plainto_tsquery(${lang}::regconfig, ${factText})::text, ' & ', ' | '), '')::tsquery AS q)
-      SELECT f.* FROM facts f, q
-      WHERE f.source_id = ${source_id}
-        AND f.entity_slug = ${entitySlug}
-        AND f.expired_at IS NULL
-        AND (f.valid_until IS NULL OR f.valid_until > now())
-        AND ${trustedSql(projectionEligibleSql('facts', 'f', undefined))}
-        AND f.source != ALL(${AUDIT_ROW_SOURCES}::text[])
+  const rows = (await exec.run<FactRowSqlShape>(readableFactsInOrder({
+    select: sqlFragment`*`,
+    from: sqlFragment`facts, (SELECT NULLIF(replace(plainto_tsquery(${lang}::regconfig, ${factText})::text, ' & ', ' | '), '')::tsquery AS q) AS terms`,
+    own: sqlFragment`source_id = ${source_id}
+        AND entity_slug = ${entitySlug}
+        AND expired_at IS NULL
+        AND (valid_until IS NULL OR valid_until > now())
+        AND source != ALL(${AUDIT_ROW_SOURCES}::text[])
         ${comparable}
-        ${speaker}${opts.onlyPage ? sqlFragment` AND f.source_markdown_slug = ${opts.onlyPage}` : opts.excludeMemberPages ? sqlFragment` AND NOT ${trustedSql(onOwnedMemoryPageSql('f'))}` : sqlFragment``}
-        AND q.q IS NOT NULL AND to_tsvector(${lang}::regconfig, f.fact) @@ q.q
-      ORDER BY ts_rank_cd(to_tsvector(${lang}::regconfig, f.fact), q.q) DESC, f.created_at DESC, f.id DESC
-      LIMIT ${k}
-    `)).rows;
+        ${speaker}${opts.onlyPage ? sqlFragment` AND source_markdown_slug = ${opts.onlyPage}` : opts.excludeMemberPages ? sqlFragment` AND NOT ${trustedSql(onOwnedMemoryPageSql('facts'))}` : sqlFragment``}
+        AND terms.q IS NOT NULL AND to_tsvector(${lang}::regconfig, fact) @@ terms.q`,
+    policy: sqlFragment`AND ${trustedSql(projectionEligibleSql('facts', 'facts', undefined))}`,
+    at: sqlFragment`ts_rank_cd(to_tsvector(${lang}::regconfig, fact), terms.q)`,
+    newestFirst: true, newerTiesFirst: true, page: sqlFragment`LIMIT ${k}`,
+  }))).rows;
   return rows.map(rowToFact);
 }
 
