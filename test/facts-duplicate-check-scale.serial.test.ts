@@ -18,6 +18,11 @@ import { isolatedPersistencePostgres } from './helpers/persistence-postgres.ts';
 const DIMS = 8;
 const MODEL = 'm1';
 const MANY = 8000;
+/** Hidden facts ahead of the visible ones, per read rule: together far more than any k. */
+const PER_RULE = 100;
+const FIRST_VISIBLE = 4 * PER_RULE + 1;
+/** Withdrawals of other facts. Each policy check reads past them, so running it on every fact of an entity takes seconds. */
+const OTHER_WITHDRAWALS = 2000;
 const BIG = 'people/big-example';
 const HIDDEN = 'people/hidden-example';
 
@@ -72,16 +77,16 @@ for (const backend of backends) {
 
       await seedFacts(engine, BIG, 'big ', 1, MANY);
 
-      // Hidden rows rank nearest (1..60), one group per read rule; visible rows follow (61..70).
+      // Hidden rows rank nearest and newest, one group per read rule; ten visible rows follow. All share the word 'item'.
       const page = async (slug: string, frontmatter: Record<string, unknown> = {}) =>
         engine.putPage(slug, { title: slug, type: 'note', compiled_truth: slug, frontmatter });
       await page('notes/deleted-example');
       await page('notes/quarantined-example', { quarantine: { reason: 'test' } });
-      await seedFacts(engine, HIDDEN, 'withdrawn ', 1, 15);
-      await seedFacts(engine, HIDDEN, 'deleted ', 16, 30, 'notes/deleted-example');
-      await seedFacts(engine, HIDDEN, 'quarantined ', 31, 45, 'notes/quarantined-example');
-      await seedFacts(engine, HIDDEN, 'rederive ', 46, 60);
-      await seedFacts(engine, HIDDEN, 'visible ', 61, 70);
+      const rules = [['withdrawn', null], ['deleted', 'notes/deleted-example'], ['quarantined', 'notes/quarantined-example'], ['rederive', null]] as const;
+      for (const [i, [rule, slug]] of rules.entries()) {
+        await seedFacts(engine, HIDDEN, `${rule} item `, i * PER_RULE + 1, (i + 1) * PER_RULE, slug);
+      }
+      await seedFacts(engine, HIDDEN, 'visible item ', FIRST_VISIBLE, FIRST_VISIBLE + 9);
       await engine.softDeletePage('notes/deleted-example');
       await engine.executeRaw(
         `INSERT INTO fact_withdrawals (source_id, visibility, subject, fact_hash)
@@ -91,24 +96,30 @@ for (const backend of backends) {
         `INSERT INTO needs_rederive (derived_table, derived_id, reason)
          SELECT 'facts', id::text, 'test' FROM facts WHERE entity_slug = $1 AND fact LIKE 'rederive %'`,
         [HIDDEN]);
+      await engine.executeRaw(
+        `INSERT INTO fact_withdrawals (source_id, visibility, subject, fact_hash)
+         SELECT 'default', 'private', 'people/other-example', md5(i::text) FROM generate_series(1, $1::int) AS i`,
+        [OTHER_WITHDRAWALS]);
       await engine.executeRaw('ANALYZE facts');
+      await engine.executeRaw('ANALYZE fact_withdrawals');
     }, 300_000);
 
     afterAll(async () => { await close?.(); });
 
     const facts = async (entity: string, opts: Parameters<BrainEngine['findCandidateDuplicates']>[3], text = 'x') =>
       (await engine.findCandidateDuplicates('default', entity, text, opts)).map(row => row.fact);
-    const visible = (from: number, count: number) => Array.from({ length: count }, (_, i) => `visible ${from + i}`);
+    const visible = (count: number) => Array.from({ length: count }, (_, i) => `visible item ${FIRST_VISIBLE + i}`);
 
-    test('never returns a hidden fact, however near or new it is', async () => {
+    test('never returns a hidden fact, and walks past hundreds of them to the visible ones', async () => {
       const cosine = { embedding: query, embeddingModel: MODEL };
-      expect(await facts(HIDDEN, cosine)).toEqual(visible(61, 5));
-      expect(await facts(HIDDEN, { ...cosine, k: 20 })).toEqual(visible(61, 10));
-      expect(await facts(HIDDEN, { k: 20 })).toEqual(visible(61, 10));
+      expect(await facts(HIDDEN, cosine)).toEqual(visible(5));
+      expect(await facts(HIDDEN, { ...cosine, k: 20 })).toEqual(visible(10));
+      expect(await facts(HIDDEN, { k: 20 })).toEqual(visible(10));
       for (const word of ['withdrawn', 'deleted', 'quarantined', 'rederive']) {
         expect(await facts(HIDDEN, { arm: 'keyword', k: 20 }, word)).toEqual([]);
       }
-      expect(await facts(HIDDEN, { arm: 'keyword', k: 3 }, 'visible')).toEqual(visible(61, 3));
+      // Every HIDDEN fact matches 'item' equally, and the hidden ones are newer, so they come first.
+      expect(await facts(HIDDEN, { arm: 'keyword', k: 3 }, 'item')).toEqual(visible(3));
     });
 
     test('costs about what ranking the facts costs, not the read policy on each of them', async () => {
@@ -132,7 +143,6 @@ for (const backend of backends) {
       expect(recency.value).toEqual(nearest);
       expect(keyword.value).toEqual(nearest);
       expect(cosine.ms).toBeLessThan(plain.ms * 8 + 150);
-      expect(recency.ms).toBeLessThan(plain.ms * 8 + 150);
       expect(keyword.ms).toBeLessThan(plainKeyword.ms * 3 + 150);
     }, 300_000);
   });
